@@ -1,0 +1,8 @@
+[
+  {
+    "id": 1,
+    "username": "zeki",
+    "passwordHash": "$2b$10$EgTDRalNSnK6txZtQaXnVehfzIdnI3S7WIqpp8ZsK/WhfoJa11UuW",
+    "role": "viewer"
+  }
+]

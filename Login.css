@@ -1,0 +1,104 @@
+
+:root {
+    --primary-color: #007bff;
+    --primary-color-hover: #0056b3;
+    --background-color: #f0f2f5;
+    --box-background: white;
+    --text-color: #333;
+    --text-color-light: #666;
+    --border-color: #ddd;
+    --error-color: #dc3545;
+}
+.login-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    background-color: #f0f2f5;
+}
+
+.login-box {
+    padding: 40px;
+    background-color: white;
+    border-radius: 10px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    width: 100%;
+    max-width: 400px;
+    text-align: center;
+}
+
+.login-box h1 {
+    margin-bottom: 10px;
+    font-size: 24px;
+    color: #333;
+}
+
+.login-box p {
+    margin-bottom: 30px;
+    color: #666;
+}
+
+.login-form input {
+    width: 100%;
+    padding: 12px 15px;
+    margin-bottom: 15px;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    box-sizing: border-box;
+    font-size: 16px;
+}
+
+.login-form button {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 5px;
+    background-color: #007bff;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.login-form button:hover {
+    background-color: #0056b3;
+}
+
+.login-error {
+    color: #dc3545;
+    margin-top: 15px;
+    font-size: 14px;
+}
+
+.toggle-button {
+    background: none;
+    border: none;
+    color: #007bff;
+    cursor: pointer;
+    padding: 10px 0;
+    margin-top: 15px;
+    font-size: 14px;
+}
+
+.toggle-button:hover {
+    text-decoration: underline;
+}
+
+/* Mevcut kodun altına ekleyebilirsin */
+
+.login-form input:focus {
+    outline: none; /* Tarayıcının varsayılan çerçevesini kaldır */
+    border-color: #007bff; /* Kenarlık rengini ana renkle değiştir */
+    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.25); /* Hafif bir parlama efekti ekle */
+}
+
+.login-form button:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.25);
+}
+
+.toggle-button:focus {
+    outline: 2px solid #007bff; /* Veya basit bir çerçeve */
+    outline-offset: 2px;
+}
