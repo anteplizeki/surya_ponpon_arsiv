@@ -80,10 +80,15 @@ public final class GameEngine {
 
     private final List<Card> deckSource;
     private final StateStore store;
+    /** İkinci oyun; sözlük yoksa null kalır ve lobide seçenek olarak çıkmaz. */
+    private final KelimeOyunu kelime;
     private final SecureRandom ids = new SecureRandom();
     private final Random rng = new Random();
 
-    private String phase = "lobby";              // lobby | ready | playing | summary | gameover
+    private String phase = "lobby";              // lobby | ready | playing | summary | kelime | gameover
+    private String oyun = "tabu";                // tabu | kelime
+    private int tahtaBoyutu = 15;
+    private boolean sozlukZorunlu = true;
     private final List<Player> players = new ArrayList<>();
     private String hostId = null;
 
@@ -101,12 +106,17 @@ public final class GameEngine {
     private long endsAt = 0;
 
     public GameEngine(List<Card> deck) {
-        this(deck, null);
+        this(deck, null, null);
     }
 
     public GameEngine(List<Card> deck, StateStore store) {
+        this(deck, store, null);
+    }
+
+    public GameEngine(List<Card> deck, StateStore store, KelimeOyunu kelime) {
         this.deckSource = deck;
         this.store = store;
+        this.kelime = kelime;
         restore();
     }
 
@@ -146,6 +156,12 @@ public final class GameEngine {
         List<Player> out = new ArrayList<>();
         for (Player p : players) if (team.equals(p.team)) out.add(p);
         return out;
+    }
+
+    private Map<String, String> adHaritasi() {
+        Map<String, String> m = new java.util.HashMap<>();
+        for (Player p : players) m.put(p.id, p.name);
+        return m;
     }
 
     private Player playerById(String id) {
@@ -240,6 +256,12 @@ public final class GameEngine {
      */
     public synchronized boolean settle() {
         boolean changed = false;
+        if (oyun.equals("kelime")) {
+            // Kelime oyununda süre ve anlatan kavramı yok; yalnızca kurucunun
+            // bağlı kalmasını güvenceye alıyoruz.
+            if (reassignHostIfAbsent()) { persist(); return true; }
+            return false;
+        }
         if (phase.equals("playing") && currentCard != null && System.currentTimeMillis() >= endsAt) {
             finishTurn();
             changed = true;
@@ -408,8 +430,61 @@ public final class GameEngine {
                 if (victim.id.equals(hostId)) hostId = players.isEmpty() ? null : players.get(0).id;
                 break;
             }
+            case "oyunSec": {
+                if (!isHost) return "Bunu sadece kurucu yapabilir.";
+                if (!phase.equals("lobby")) return "Oyun türü sadece lobide değiştirilebilir.";
+                String secim = payload.get("oyun");
+                if ("kelime".equals(secim)) {
+                    if (kelime == null) return "Kelime oyunu bu sürümde yüklü değil.";
+                    oyun = "kelime";
+                } else {
+                    oyun = "tabu";
+                }
+                break;
+            }
+            case "kelimeAyar": {
+                if (!isHost) return "Bunu sadece kurucu yapabilir.";
+                if (!phase.equals("lobby")) return "Ayarlar sadece lobide değiştirilebilir.";
+                tahtaBoyutu = "11".equals(payload.get("tahtaBoyutu")) ? 11 : 15;
+                sozlukZorunlu = !"0".equals(payload.get("sozlukZorunlu"));
+                break;
+            }
+            case "hamle": {
+                if (!phase.equals("kelime")) return "Kelime oyunu oynanmıyor.";
+                List<KelimeOyunu.Yerlesim> yerlesimler;
+                try {
+                    yerlesimler = KelimeOyunu.yerlesimleriCoz(payload.get("yerlesimler"));
+                } catch (RuntimeException ex) {
+                    return "Hamle okunamadı.";
+                }
+                String kh = kelime.hamleYap(pid, yerlesimler, me.name, sozlukZorunlu);
+                if (kh != null) return kh;
+                if (kelime.bittiMi()) phase = "gameover";
+                break;
+            }
+            case "kelimePas": {
+                if (!phase.equals("kelime")) return "Kelime oyunu oynanmıyor.";
+                String kh = kelime.pasGec(pid, me.name);
+                if (kh != null) return kh;
+                if (kelime.bittiMi()) phase = "gameover";
+                break;
+            }
+            case "kelimeDegistir": {
+                if (!phase.equals("kelime")) return "Kelime oyunu oynanmıyor.";
+                String kh = kelime.harfDegistir(pid, kucuk(payload.get("harfler")), me.name);
+                if (kh != null) return kh;
+                break;
+            }
             case "start": {
                 if (!isHost) return "Oyunu sadece kurucu başlatabilir.";
+                if (oyun.equals("kelime")) {
+                    List<String> katilan = new ArrayList<>();
+                    for (Player p : players) if (p.connected) katilan.add(p.id);
+                    if (katilan.size() < 2) return "Kelime oyunu için en az 2 oyuncu gerekli.";
+                    kelime.basla(katilan, tahtaBoyutu);
+                    phase = "kelime";
+                    break;
+                }
                 if (membersOf("A").isEmpty() || membersOf("B").isEmpty()) {
                     return "Her iki takımda da en az bir oyuncu olmalı.";
                 }
@@ -470,6 +545,7 @@ public final class GameEngine {
             case "yeniOyun": {
                 if (!isHost) return "Bunu sadece kurucu yapabilir.";
                 phase = "lobby";
+                oyun = "tabu".equals(oyun) ? "tabu" : "kelime";
                 deck = new ArrayList<>();
                 deckPos = 0;
                 turns.clear();
@@ -482,6 +558,18 @@ public final class GameEngine {
         }
         persist();
         return null;
+    }
+
+    /** Türkçe küçük harfe çevirir (İ → i, I → ı). */
+    private static String kucuk(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder(s.length());
+        for (char c : s.toCharArray()) {
+            if (c == 'İ') sb.append('i');
+            else if (c == 'I') sb.append('ı');
+            else sb.append(Character.toLowerCase(c));
+        }
+        return sb.toString();
     }
 
     private static int clamp(String raw, int min, int max, int fallback) {
@@ -529,6 +617,12 @@ public final class GameEngine {
             }
             o.put("turns", ts);
             o.put("card", currentCard == null ? null : cardObj(currentCard));
+            o.put("oyun", oyun);
+            o.put("tahtaBoyutu", tahtaBoyutu);
+            o.put("sozlukZorunlu", sozlukZorunlu);
+            if (kelime != null && oyun.equals("kelime") && kelime.basladiMi()) {
+                o.put("kelimeDurum", kelime.kaydet());
+            }
 
             store.save(o.toString());
         } catch (RuntimeException ignored) {
@@ -553,6 +647,20 @@ public final class GameEngine {
 
             String savedPhase = (String) o.get("phase");
             if (savedPhase == null || savedPhase.equals("lobby")) return;   // geri yuklenecek oyun yok
+
+            String savedOyun = (String) o.get("oyun");
+            if ("kelime".equals(savedOyun)) {
+                // Kelime oyununu ancak tamami geri yuklenebiliyorsa surduruyoruz;
+                // yarim kayit yuklenirse bos tahtayla acilir, bu da coker.
+                Map<String, Object> kd = (Map<String, Object>) o.get("kelimeDurum");
+                if (kelime == null || kd == null || !kelime.yukle(kd)) {
+                    resetToLobby();
+                    return;
+                }
+                oyun = "kelime";
+            }
+            tahtaBoyutu = (int) num(o.get("tahtaBoyutu"), tahtaBoyutu);
+            sozlukZorunlu = !Boolean.FALSE.equals(o.get("sozlukZorunlu"));
 
             phase = savedPhase;
             hostId = (String) o.get("hostId");
@@ -602,6 +710,7 @@ public final class GameEngine {
 
     private void resetToLobby() {
         phase = "lobby";
+        oyun = "tabu";
         players.clear();
         hostId = null;
         turns.clear();
@@ -684,6 +793,14 @@ public final class GameEngine {
                 .put("role", role)
                 .put("isHost", me.id.equals(hostId)));
         v.put("joinUrl", joinUrl);
+        v.put("oyun", oyun);
+        v.put("kelimeVar", kelime != null);
+        v.put("tahtaBoyutu", tahtaBoyutu);
+        v.put("sozlukZorunlu", sozlukZorunlu);
+        if (kelime != null && (phase.equals("kelime")
+                || (phase.equals("gameover") && oyun.equals("kelime")))) {
+            v.put("kelime", kelime.durumObj(pid, adHaritasi()));
+        }
 
         boolean playing = phase.equals("playing") && currentCard != null;
         v.put("card", playing && kelimeGorebilir ? cardObj(currentCard) : null);

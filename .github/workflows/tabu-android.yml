@@ -51,6 +51,18 @@ jobs:
       - name: Oyun kilitlenebiliyor mu (Node)
         run: node tabu/test/kilitlenme.test.js
 
+      - name: Kelime oyunu motoru (kurallar ve puanlama)
+        run: |
+          set -eux
+          mkdir -p /tmp/kl
+          javac -d /tmp/kl \
+            tabu-android/app/src/main/java/com/anteplizeki/tabu/core/*.java \
+            tabu-android/app/src/test/java/com/anteplizeki/tabu/core/KelimeOyunuTest.java
+          java -cp /tmp/kl com.anteplizeki.tabu.core.KelimeOyunuTest .
+
+      - name: Kelime oyunu surec olumunden sonra korunuyor mu
+        run: node tabu-android/tools/kelime-kalicilik.test.js
+
       - name: Surec oldurulurse oyun korunuyor mu
         run: node tabu-android/tools/kalicilik.test.js
 
@@ -60,8 +72,11 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
-      - name: Oyunu arayuzden bastan sona oyna
+      - name: Tabu'yu arayuzden bastan sona oyna
         run: node tabu-android/tools/arayuz.test.js
+
+      - name: Kelime oyununu yatay ekranda oyna
+        run: node tabu-android/tools/kelime-arayuz.test.js
 
       - name: APK derle
         working-directory: tabu-android

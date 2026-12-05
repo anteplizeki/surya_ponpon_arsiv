@@ -27,11 +27,19 @@ public final class DesktopMain {
         Path publicDir = root.resolve("public");
         String words = new String(Files.readAllBytes(root.resolve("words.json")), StandardCharsets.UTF_8);
 
+        // APK'da hepsi assets/ kokunde duruyor; burada iki klasorden okuyoruz.
+        Path kelimeDir = root.resolveSibling("kelime");
         AssetSource assets = new AssetSource() {
             @Override public byte[] read(String path) throws IOException {
                 Path file = publicDir.resolve(path).normalize();
-                if (!file.startsWith(publicDir) || !Files.isRegularFile(file)) return null;
-                return Files.readAllBytes(file);
+                if (file.startsWith(publicDir) && Files.isRegularFile(file)) {
+                    return Files.readAllBytes(file);
+                }
+                Path alt = kelimeDir.resolve(path).normalize();
+                if (alt.startsWith(kelimeDir) && Files.isRegularFile(alt)) {
+                    return Files.readAllBytes(alt);
+                }
+                return null;
             }
         };
 

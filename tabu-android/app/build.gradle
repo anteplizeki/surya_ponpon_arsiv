@@ -12,6 +12,10 @@ tasks.register('prepareWebAssets', Copy) {
     from(rootProject.file('../tabu')) {
         include 'words.json'
     }
+    from(rootProject.file('../kelime')) {
+        include 'sozluk.txt'
+        include 'harfler.json'
+    }
     into webAssets
 }
 

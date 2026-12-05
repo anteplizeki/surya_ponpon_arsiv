@@ -12,6 +12,13 @@
     };
 
     let view = null;         // sunucudan gelen son görünüm
+
+    // --- kelime oyunu istemci durumu (sunucuya gönderilmeden önce burada durur) ---
+    let stajlar = [];        // [{r, c, harf, joker, rafIndex}] tahtaya konmuş ama onaylanmamış
+    let seciliRaf = null;    // raftaki seçili taşın sırası
+    let jokerBekleyen = null;// joker için harf seçilirken {r, c, rafIndex}
+    let degisim = null;      // harf değiştirme kipindeyken seçilen raf sıraları
+    let tahtaZoom = 1;
     let clockSkew = 0;       // sunucu saati - bizim saat
     let source = null;
     let lastBeepAt = 0;
@@ -78,6 +85,13 @@
             const next = JSON.parse(e.data);
             clockSkew = next.serverNow - Date.now();
             const phaseChanged = !view || view.phase !== next.phase;
+            // Sıra bizden çıktıysa tahtaya koyduğumuz onaylanmamış taşları bırak.
+            if (next.kelime && !next.kelime.benimSiram && stajlar.length) {
+                stajlar = [];
+                seciliRaf = null;
+                degisim = null;
+            }
+            if (phaseChanged) { stajlar = []; seciliRaf = null; degisim = null; jokerBekleyen = null; }
             view = next;
             render();
             if (phaseChanged && next.phase === 'playing') beep(660, 0.1);
@@ -133,7 +147,11 @@
     function lobbyScreen() {
         const s = view.settings;
         const host = view.you.isHost;
-        const canStart = view.players.some((p) => p.team === 'A') && view.players.some((p) => p.team === 'B');
+        const kelimeOyunu = view.oyun === 'kelime';
+        const bagliSayi = view.players.filter((p) => p.connected).length;
+        const canStart = kelimeOyunu
+            ? bagliSayi >= 2
+            : view.players.some((p) => p.team === 'A') && view.players.some((p) => p.team === 'B');
         return `
             <h1>🎤 TABU</h1>
             <div class="card col">
@@ -141,17 +159,46 @@
                 <p class="muted">Arkadaşların aynı WiFi'ye bağlanıp tarayıcıdan bu adresi açsın:</p>
                 <div class="url">${esc(view.joinUrl || location.origin)}</div>
             </div>
+            ${view.kelimeVar ? `
+            <div class="card col">
+                <h2>Oyun</h2>
+                ${host ? `
+                    <div class="row">
+                        <button class="grow ${!kelimeOyunu ? 'sel' : ''}" data-act="oyunSec" data-oyun="tabu">🎤 Tabu</button>
+                        <button class="grow ${kelimeOyunu ? 'sel' : ''}" data-act="oyunSec" data-oyun="kelime">🔤 Kelime Oyunu</button>
+                    </div>
+                ` : `<p class="muted">${kelimeOyunu ? '🔤 Kelime Oyunu' : '🎤 Tabu'} oynanacak. Seçimi kurucu yapar.</p>`}
+            </div>` : ''}
+            ${kelimeOyunu ? '' : `
             <div class="card col">
                 <h2>Takımın</h2>
                 <div class="row">
                     <button class="grow ${view.you.team === 'A' ? 'sel' : ''}" data-act="team" data-team="A">${esc(view.teamNames.A)}</button>
                     <button class="grow ${view.you.team === 'B' ? 'sel' : ''}" data-act="team" data-team="B">${esc(view.teamNames.B)}</button>
                 </div>
-            </div>
+            </div>`}
             <div class="card col">
                 <h2>Oyuncular (${view.players.length})</h2>
                 ${playerList(true)}
             </div>
+            ${kelimeOyunu ? `
+            <div class="card col">
+                <h2>Ayarlar</h2>
+                ${host ? `
+                    <p class="muted">Tahta</p>
+                    <div class="row">
+                        <button class="grow ${view.tahtaBoyutu === 15 ? 'sel' : ''}" data-act="klAyar" data-boyut="15">15×15 klasik</button>
+                        <button class="grow ${view.tahtaBoyutu === 11 ? 'sel' : ''}" data-act="klAyar" data-boyut="11">11×11 hızlı</button>
+                    </div>
+                    <p class="muted">Sözlük kontrolü</p>
+                    <div class="row">
+                        <button class="grow ${view.sozlukZorunlu ? 'sel' : ''}" data-act="klAyar" data-sozluk="1">Açık</button>
+                        <button class="grow ${!view.sozlukZorunlu ? 'sel' : ''}" data-act="klAyar" data-sozluk="0">Kapalı</button>
+                    </div>
+                ` : `<p class="muted">${view.tahtaBoyutu}×${view.tahtaBoyutu} tahta · sözlük ${view.sozlukZorunlu ? 'açık' : 'kapalı'}</p>`}
+                <p class="muted">Oyun yatay ekran içindir; başlayınca telefonu yan çevir.</p>
+            </div>
+            ` : `
             <div class="card col">
                 <h2>Ayarlar</h2>
                 ${host ? `
@@ -169,13 +216,14 @@
                     <p class="muted">${s.turnSeconds} sn · ${s.passLimit} pas · takım başına ${s.targetRounds} el</p>
                     <p class="muted">Ayarları kurucu değiştirir.</p>
                 `}
-            </div>
+            </div>`}
             ${host
                 ? `<button class="block big ok" data-act="start" ${canStart ? '' : 'disabled'}>Oyunu başlat</button>
-                   ${canStart ? '' : '<p class="muted center">Her iki takımda da en az bir kişi olmalı.</p>'}`
+                   ${canStart ? '' : `<p class="muted center">${kelimeOyunu ? 'En az 2 oyuncu gerekli.' : 'Her iki takımda da en az bir kişi olmalı.'}</p>`}`
                 : '<p class="muted center">Kurucunun başlatması bekleniyor…</p>'}
-            <p class="muted center">Nasıl oynanır: anlatan kelimeyi yasaklı kelimeleri kullanmadan anlatır,
-            takım arkadaşı tahmin eder, karşı takım ekranı görüp tabu düdüğünü çalar.</p>`;
+            <p class="muted center">${kelimeOyunu
+                ? 'Nasıl oynanır: sırayla tahtaya kelime dizersiniz. Harfleriniz yalnızca size görünür, kelimeler sözlükten doğrulanır.'
+                : 'Nasıl oynanır: anlatan kelimeyi yasaklı kelimeleri kullanmadan anlatır, takım arkadaşı tahmin eder, karşı takım ekranı görüp tabu düdüğünü çalar.'}</p>`;
     }
 
     /** Çevrimdışı oyuncu varsa uyarı; kurucu listeden çıkarabilir. */
@@ -340,6 +388,169 @@
                 : '<p class="muted center">Kurucu yeni oyun kurabilir.</p>'}`;
     }
 
+    // ------------------------------------------------------- kelime oyunu
+
+    const TR_ALFABE = 'abcçdefgğhıijklmnoöprsştuüvyz'.split('');
+
+    /** Türkçe büyük harf (i → İ, ı → I). */
+    const buyuk = (c) => (c === 'i' ? 'İ' : c === 'ı' ? 'I' : c.toUpperCase());
+    /** Türkçe küçük harf (İ → i, I → ı). */
+    const kucuk = (c) => (c === 'İ' ? 'i' : c === 'I' ? 'ı' : c.toLowerCase());
+
+    function harfDegeri(harf) {
+        const k = view.kelime.harfPuanlari.find((h) => h.harf === harf);
+        return k ? k.puan : 0;
+    }
+
+    /** Tahtayı ekrana sığdıracak kare boyu. */
+    function kareBoyu(boyut) {
+        const yukseklik = window.innerHeight - 20;      // #app.kl-aktif dolgusu
+        const genislik = window.innerWidth * 0.52;      // kalanı yan panele
+        const temel = Math.floor(Math.min(yukseklik, genislik) / boyut) - 1;  // ızgara aralıkları
+        return Math.max(14, temel) * tahtaZoom;
+    }
+
+    function stajBul(r, c) {
+        return stajlar.find((s) => s.r === r && s.c === c);
+    }
+
+    function tahtaHtml(k) {
+        const n = k.boyut;
+        const boy = kareBoyu(n);
+        let hucreler = '';
+        for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+                const harf = k.tahta[r][c];
+                const prim = k.primler[r][c];
+                const staj = stajBul(r, c);
+                const merkez = (r === (n >> 1) && c === (n >> 1));
+                let sinif = 'kl-kare';
+                let icerik = '';
+                if (harf !== '.') {
+                    sinif += ' dolu';
+                    const joker = k.jokerKare[r][c] === '1';
+                    icerik = harf + (joker ? '' : `<span class="deger">${harfDegeri(harf)}</span>`);
+                } else if (staj) {
+                    sinif += ' yeni';
+                    icerik = staj.harf + (staj.joker ? '' : `<span class="deger">${harfDegeri(staj.harf)}</span>`);
+                } else {
+                    if (prim !== '.') sinif += ' p-' + prim;
+                    if (merkez) sinif += ' merkez';
+                    if (seciliRaf !== null) sinif += ' secilebilir';
+                    icerik = merkez ? '★'
+                        : prim === 'd' ? 'H²' : prim === 't' ? 'H³'
+                        : prim === 'D' ? 'K²' : prim === 'T' ? 'K³' : '';
+                }
+                hucreler += `<button class="${sinif}" data-act="klKare" data-r="${r}" data-c="${c}"
+                    style="width:${boy}px;height:${boy}px;font-size:${Math.max(8, Math.floor(boy * 0.5))}px">${icerik}</button>`;
+            }
+        }
+        return `<div class="kl-tahta" style="grid-template-columns:repeat(${n},${boy}px)">${hucreler}</div>`;
+    }
+
+    function rafHtml(k) {
+        const el = k.el || '';
+        let out = '<div class="kl-raf">';
+        for (let i = 0; i < el.length; i++) {
+            const harf = el[i];
+            const kullanildi = stajlar.some((s) => s.rafIndex === i);
+            const secili = (seciliRaf === i) || (degisim && degisim.includes(i));
+            out += `<button class="kl-tas ${kullanildi ? 'kullanildi' : ''} ${secili ? 'secili' : ''}"
+                data-act="klTas" data-i="${i}" ${kullanildi ? 'disabled' : ''}>
+                ${harf === '*' ? '★' : harf}
+                ${harf === '*' ? '' : `<span class="deger">${harfDegeri(harf)}</span>`}
+            </button>`;
+        }
+        return out + '</div>';
+    }
+
+    function kelimeScreen() {
+        if (window.innerWidth < window.innerHeight) {
+            return `
+                <div class="kl-cevir">
+                    <div class="ikon">📱</div>
+                    <h2>Telefonu yan çevir</h2>
+                    <p class="muted">Kelime oyunu yatay ekran için tasarlandı.</p>
+                </div>`;
+        }
+
+        const k = view.kelime;
+        if (!k) return '<p class="muted">Yükleniyor…</p>';
+        const benim = k.benimSiram;
+        const siradakiAd = (k.oyuncular.find((o) => o.sirada) || {}).ad || '-';
+
+        const skorlar = k.oyuncular.map((o) => `
+            <div class="kl-oyuncu ${o.sirada ? 'sirada' : ''}">
+                <span class="ad">${esc(o.ad)}</span>
+                <span class="muted">${o.elAdedi}</span>
+                <span class="puan">${o.puan}</span>
+            </div>`).join('');
+
+        const dugmeler = degisim
+            ? `<button class="ok" data-act="klDegisimOnay" ${degisim.length ? '' : 'disabled'}>Değiştir (${degisim.length})</button>
+               <button class="ghost" data-act="klDegisimIptal">Vazgeç</button>`
+            : `<button class="ok" data-act="klOnayla" ${benim && stajlar.length ? '' : 'disabled'}>Onayla</button>
+               <button data-act="klGeriAl" ${stajlar.length ? '' : 'disabled'}>Geri al</button>
+               <button data-act="klDegisim" ${benim && !stajlar.length ? '' : 'disabled'}>Değiştir</button>
+               <button class="ghost" data-act="klPas" ${benim && !stajlar.length ? '' : 'disabled'}>Pas</button>`;
+
+        return `
+            <div class="kl-ekran">
+                <div class="kl-sol">${tahtaHtml(k)}</div>
+                <div class="kl-sag">
+                    <div class="kl-skor">${skorlar}</div>
+                    <div class="kl-son">${k.sonHamle ? esc(k.sonHamle) : 'Oyun başladı. Kolay gelsin!'}</div>
+                    <div class="kl-bilgi">
+                        ${benim ? '<b style="color:var(--ok)">Sıra sende.</b>' : 'Sırada: <b>' + esc(siradakiAd) + '</b>'}
+                        · Torba: ${k.torba}
+                        ${view.sozlukZorunlu ? '' : ' · <span style="color:var(--warn)">sözlük kapalı</span>'}
+                    </div>
+                    ${rafHtml(k)}
+                    <div class="kl-dugmeler">${dugmeler}</div>
+                    <div class="kl-dugmeler">
+                        <button class="ghost" data-act="klZoom">${tahtaZoom > 1 ? 'Uzaklaş' : 'Yakınlaş'}</button>
+                        ${view.you.isHost ? '<button class="ghost" data-act="yeniOyun">Bitir</button>' : ''}
+                    </div>
+                </div>
+            </div>
+            ${jokerBekleyen ? jokerSeciciHtml() : ''}`;
+    }
+
+    function jokerSeciciHtml() {
+        return `
+            <div class="kl-joker">
+                <div class="kutu">
+                    <h2>Joker hangi harf olsun?</h2>
+                    <div class="harfler">
+                        ${TR_ALFABE.map((h) => `<button data-act="klJokerSec" data-h="${h}">${buyuk(h)}</button>`).join('')}
+                    </div>
+                    <button class="block ghost" style="margin-top:10px" data-act="klJokerIptal">Vazgeç</button>
+                </div>
+            </div>`;
+    }
+
+    function kelimeSonucScreen() {
+        const k = view.kelime;
+        if (!k) return '<p class="muted">Yükleniyor…</p>';
+        const sirali = [...k.oyuncular].sort((a, b) => b.puan - a.puan);
+        const kazanan = sirali.length && (sirali.length < 2 || sirali[0].puan > sirali[1].puan)
+            ? sirali[0] : null;
+        return `
+            <h1 class="center">${kazanan ? '🏆 ' + esc(kazanan.ad) + ' kazandı!' : '🤝 Berabere!'}</h1>
+            <div class="card col">
+                <h2>Sonuçlar</h2>
+                ${sirali.map((o, i) => `
+                    <div class="pill ${i === 0 ? 'a' : 'b'}">
+                        <span class="grow">${i + 1}. ${esc(o.ad)}</span>
+                        <span class="tag">${o.puan} puan</span>
+                    </div>`).join('')}
+            </div>
+            <div class="grow"></div>
+            ${view.you.isHost
+                ? '<button class="block big ok" data-act="yeniOyun">Yeni oyun</button>'
+                : '<p class="muted center">Kurucu yeni oyun kurabilir.</p>'}`;
+    }
+
     // ----------------------------------------------------------------- render
     function render() {
         if (!view || !view.you || !store.name) { app.innerHTML = joinScreen(); return; }
@@ -349,9 +560,15 @@
             case 'ready': html = readyScreen(); break;
             case 'playing': html = playingScreen(); break;
             case 'summary': html = summaryScreen(); break;
-            case 'gameover': html = gameoverScreen(); break;
+            case 'kelime': html = kelimeScreen(); break;
+            case 'gameover':
+                html = view.oyun === 'kelime' ? kelimeSonucScreen() : gameoverScreen();
+                break;
             default: html = '<p class="muted">Yükleniyor…</p>';
         }
+        // Kelime oyunu yatayda tam ekranı kullanır; diğer ekranlar dar kolonda kalır.
+        const yatayKelime = view.phase === 'kelime' && window.innerWidth >= window.innerHeight;
+        app.className = yatayKelime ? 'kl-aktif' : '';
         app.innerHTML = html;
         tick();
     }
@@ -392,6 +609,81 @@
             connect();
             return;
         }
+        // ---- kelime oyunu ----
+        if (a === 'klTas') {
+            const i = Number(btn.dataset.i);
+            if (degisim) {
+                degisim = degisim.includes(i) ? degisim.filter((x) => x !== i) : [...degisim, i];
+            } else {
+                seciliRaf = (seciliRaf === i) ? null : i;
+            }
+            render();
+            return;
+        }
+        if (a === 'klKare') {
+            const r = Number(btn.dataset.r);
+            const c = Number(btn.dataset.c);
+            const mevcut = stajBul(r, c);
+            if (mevcut) {                       // koyduğumuz taşı geri al
+                stajlar = stajlar.filter((s) => s !== mevcut);
+                render();
+                return;
+            }
+            if (seciliRaf === null) { toast('Önce alttan bir harf seç.'); return; }
+            if (view.kelime.tahta[r][c] !== '.') return;
+            const harf = view.kelime.el[seciliRaf];
+            if (harf === '*') {
+                jokerBekleyen = { r, c, rafIndex: seciliRaf };
+            } else {
+                stajlar.push({ r, c, harf, joker: false, rafIndex: seciliRaf });
+                seciliRaf = null;
+            }
+            buzz(10);
+            render();
+            return;
+        }
+        if (a === 'klJokerSec') {
+            const h = buyuk(btn.dataset.h);
+            stajlar.push({ ...jokerBekleyen, harf: h, joker: true });
+            jokerBekleyen = null;
+            seciliRaf = null;
+            render();
+            return;
+        }
+        if (a === 'klJokerIptal') { jokerBekleyen = null; render(); return; }
+        if (a === 'klGeriAl') { stajlar = []; seciliRaf = null; render(); return; }
+        if (a === 'klZoom') { tahtaZoom = tahtaZoom > 1 ? 1 : 1.6; render(); return; }
+        if (a === 'klOnayla') {
+            const yerlesimler = stajlar
+                .map((s) => `${s.r},${s.c},${kucuk(s.harf)},${s.joker ? 1 : 0}`)
+                .join(';');
+            act('hamle', { yerlesimler }).then((r) => {
+                if (!r || !r.error) {
+                    stajlar = [];
+                    seciliRaf = null;
+                    beep(1320, 0.09);
+                }
+                render();
+            });
+            return;
+        }
+        if (a === 'klPas') { act('kelimePas'); return; }
+        if (a === 'klDegisim') { degisim = []; seciliRaf = null; render(); return; }
+        if (a === 'klDegisimIptal') { degisim = null; render(); return; }
+        if (a === 'klDegisimOnay') {
+            const harfler = degisim.map((i) => kucuk(view.kelime.el[i])).join('');
+            act('kelimeDegistir', { harfler }).then(() => { degisim = null; render(); });
+            return;
+        }
+        if (a === 'oyunSec') { act('oyunSec', { oyun: btn.dataset.oyun }); return; }
+        if (a === 'klAyar') {
+            act('kelimeAyar', {
+                tahtaBoyutu: btn.dataset.boyut || view.tahtaBoyutu,
+                sozlukZorunlu: btn.dataset.sozluk !== undefined ? btn.dataset.sozluk : (view.sozlukZorunlu ? '1' : '0'),
+            });
+            return;
+        }
+
         if (a === 'team') { act('setTeam', { team: btn.dataset.team }); return; }
         if (a === 'kick') { act('kick', { id: btn.dataset.id }); return; }
         if (a === 'saveSettings') {
@@ -430,6 +722,13 @@
         if (document.visibilityState === 'visible') keepAwake();
     });
     document.addEventListener('click', keepAwake, { once: true });
+
+    // Telefon yan çevrilince tahtayı yeni ölçüye göre yeniden çiz.
+    let cizZamanlayici = null;
+    window.addEventListener('resize', () => {
+        clearTimeout(cizZamanlayici);
+        cizZamanlayici = setTimeout(render, 120);
+    });
 
     // --------------------------------------------------------------- başlangıç
     render();

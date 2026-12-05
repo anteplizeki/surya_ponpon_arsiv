@@ -74,7 +74,25 @@ public final class TabuServer {
     public TabuServer(int port, AssetSource assets, String wordsJson, StateStore store) {
         this.port = port;
         this.assets = assets;
-        this.engine = new GameEngine(GameEngine.parseDeck(wordsJson), store);
+        this.engine = new GameEngine(GameEngine.parseDeck(wordsJson), store, kelimeKur(assets));
+    }
+
+    /**
+     * Kelime oyununu kurar. Sözlük veya harf dosyası yoksa null döner ve oyun
+     * lobide seçenek olarak çıkmaz; Tabu her hâlükârda çalışır.
+     */
+    private static KelimeOyunu kelimeKur(AssetSource assets) {
+        try {
+            byte[] sozlukVerisi = assets.read("sozluk.txt");
+            byte[] harfVerisi = assets.read("harfler.json");
+            if (sozlukVerisi == null || harfVerisi == null) return null;
+            return new KelimeOyunu(
+                    new String(harfVerisi, StandardCharsets.UTF_8),
+                    new Sozluk(sozlukVerisi),
+                    new java.util.Random());
+        } catch (Exception e) {
+            return null;     // kelime oyunu olmadan da sunucu ayakta kalmalı
+        }
     }
 
     private static java.util.concurrent.ThreadFactory daemon(String name) {

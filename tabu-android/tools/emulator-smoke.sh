@@ -43,6 +43,17 @@ adb shell dumpsys activity services "$PKG" 2>/dev/null \
 adb shell dumpsys activity processes 2>/dev/null \
     | grep -i "$PKG" | head -6 || true
 
+# Sozluk (2.9 MB) APK icine girdi mi ve cihazda ayristirilabiliyor mu?
+echo "--- kelime oyunu APK icinde yuklu mu ---"
+if curl -fsS --max-time 6 -N "http://127.0.0.1:$HOST_PORT/api/stream?pid=&name=Kontrol" 2>/dev/null \
+     | head -c 4000 | grep -q '"kelimeVar":true'; then
+    echo "evet: sozluk ve harf dosyasi yuklendi"
+else
+    echo "HATA: kelime oyunu yuklenemedi (sozluk APK icinde yok ya da okunamadi)."
+    adb logcat -d | tail -60
+    exit 1
+fi
+
 echo "--- 4 oyunculu tam oyun, APK icindeki sunucuya karsi ---"
 set +e
 TABU_BASE="http://127.0.0.1:$HOST_PORT" node tabu/test/oyun.test.js
