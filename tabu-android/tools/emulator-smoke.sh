@@ -8,21 +8,12 @@
 set -eo pipefail
 
 APK=${1:-tabu.apk}
-
-# Test dusse de cihazin ne yaptigini gorebilmek icin loglar her halukarda dokulur.
-dump_logs() {
-    echo "--- logcat (System.out / TabuServer / hatalar) ---"
-    adb logcat -d -s System.out:I TabuServer:V AndroidRuntime:E ActivityManager:W 2>/dev/null | tail -60 || true
-}
-trap dump_logs EXIT
 PKG=com.anteplizeki.tabu
 HOST_PORT=9099
 APP_PORT=8080
 
 echo "--- APK kuruluyor ---"
 adb install -r "$APK"
-
-# Android 13+ : on plan servisi bildirimi icin
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 
 echo "--- uygulama aciliyor ---"
@@ -38,24 +29,45 @@ for _ in $(seq 1 40); do
     fi
     sleep 2
 done
-
 if [ "$up" -ne 1 ]; then
     echo "HATA: uygulama icindeki sunucu ayaga kalkmadi."
     adb logcat -d | tail -120
     exit 1
 fi
 
-echo "--- cihazdaki sunucu ana sayfayi veriyor ---"
-curl -fsS "http://127.0.0.1:$HOST_PORT/" | head -3
+PID_BEFORE=$(adb shell pidof "$PKG" | tr -d '\r')
+echo "--- surec kimligi (test oncesi): $PID_BEFORE ---"
+echo "--- servis durumu ---"
+adb shell dumpsys activity services "$PKG" 2>/dev/null \
+    | grep -iE "isForeground|foregroundServiceType|ServiceRecord|app=|startRequested" | head -12 || true
+adb shell dumpsys activity processes 2>/dev/null \
+    | grep -i "$PKG" | head -6 || true
 
 echo "--- 4 oyunculu tam oyun, APK icindeki sunucuya karsi ---"
+set +e
 TABU_BASE="http://127.0.0.1:$HOST_PORT" node tabu/test/oyun.test.js
+TEST_RC=$?
+set -e
 
-echo "--- cokme kontrolu ---"
+PID_AFTER=$(adb shell pidof "$PKG" | tr -d '\r')
+echo "--- surec kimligi (test sonrasi): $PID_AFTER ---"
+if [ "$PID_BEFORE" != "$PID_AFTER" ]; then
+    echo "TESHIS: uygulama sureci test sirasinda OLDU ve yeniden basladi"
+    echo "        ($PID_BEFORE -> $PID_AFTER). Oyun durumu bu yuzden sifirlandi."
+fi
+
+echo "--- uygulamayla ilgili sistem kayitlari ---"
+adb logcat -d | grep -iE "anteplizeki|lowmemorykiller|lmkd|am_kill|Killing|ANR in|FATAL" | tail -40 || true
+
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then
     echo "HATA: uygulama cokmus."
     adb logcat -d | grep -A 30 "FATAL EXCEPTION" | head -60
     exit 1
+fi
+
+if [ "$TEST_RC" -ne 0 ]; then
+    echo "HATA: cihaz testi basarisiz (cikis kodu $TEST_RC)."
+    exit "$TEST_RC"
 fi
 
 echo "Cihaz testi gecti."
