@@ -36,7 +36,9 @@ sunucusu dinler ve ekranın üstünde adresi gösterir. Ekran kapansa bile
 | `core/Json.java` | Küçük JSON yazıcı/okuyucu (dış bağımlılık yok). |
 | `core/AssetSource.java` | Statik dosyaların nereden okunacağı soyutlaması. |
 | `AndroidAssets.java` | APK içindeki `assets/` klasörünü `AssetSource`'a bağlar. |
+| `core/StateStore.java` | Oyun durumunun saklanacağı yer soyutlaması. |
 | `ServerService.java` | Ön plan servisi: sunucu + wake/wifi lock + bildirim. |
+| `FileStateStore.java` | Oyun durumunu uygulamanın özel klasörüne yazar. |
 | `MainActivity.java` | Sunucuyu başlatır, WebView'da oyunu açar. |
 | `tools/DesktopMain.java` | Aynı çekirdeği masaüstünde koşturur (test için). |
 
@@ -78,14 +80,33 @@ TABU_BASE=http://127.0.0.1:8099 node ../tabu/test/oyun.test.js
 Aynı 46 kontrol hem `node ../tabu/server.js` hem Java sunucusu için geçer —
 iki sürümün davranışının ayrışmadığını böyle garanti ediyoruz.
 
-CI üç aşama koşar ve **ancak üçü de geçerse** APK yayınlanır:
+CI dört aşama koşar ve **ancak dördü de geçerse** APK yayınlanır:
 
 1. Node sunucusuna karşı test takımı
 2. Java çekirdeğine karşı aynı test takımı
-3. **Gerçek cihaz testi:** APK bir API 34 emülatörüne kurulur, uygulama
+3. Süreç öldürülürse oyunun korunduğu testi
+4. **Gerçek cihaz testi:** APK bir API 34 emülatörüne kurulur, uygulama
    açılır ve `adb` port yönlendirmesiyle aynı 46 kontrol *uygulamanın kendi
    sunucusuna* koşturulur. Yani yayınlanan her APK'nın gerçekten bir
    Android'de çalıştığı doğrulanmıştır — sadece derlendiği değil.
+
+### Android uygulamayı öldürürse oyun kaybolmaz
+
+Emülatör testinde uygulama sürecinin oyun ortasında **öldürülüp yeniden
+başladığını** ölçtük (ön plan servisi doğru kurulmuş olmasına rağmen —
+`isForeground=true`). Bellek sıkıştığında Android bunu yapabiliyor, bazı
+üreticilerin pil yöneticileri daha da saldırgan.
+
+Bu yüzden oyun durumu her değişiklikte uygulamanın özel klasörüne yazılıyor.
+Servis `START_STICKY` ile geri geldiğinde durum okunuyor, tarayıcılardaki
+`EventSource` kendiliğinden yeniden bağlanıyor ve oyun kaldığı yerden sürüyor —
+skorlar, el sırası, anlatan ve takımlar korunarak. Altı saatten eski bir kayıt
+yok sayılır, böylece ertesi gün uygulamayı açınca eski oyunun ortasına
+düşmezsiniz.
+
+`tabu-android/tools/kalicilik.test.js` bunu gerçekten sınıyor: sunucuyu oyun
+ortasında `SIGKILL` ile öldürüp geri başlatıyor ve skorun, elin, anlatanın,
+takımların korunduğunu doğruluyor. CI her değişiklikte koşturuyor.
 
 ### El süresi neden zamanlayıcıya bağlı değil
 

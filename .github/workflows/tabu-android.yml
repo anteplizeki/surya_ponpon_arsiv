@@ -47,6 +47,9 @@ jobs:
           sleep 3
           TABU_BASE=http://127.0.0.1:8099 node tabu/test/oyun.test.js
 
+      - name: Surec oldurulurse oyun korunuyor mu
+        run: node tabu-android/tools/kalicilik.test.js
+
       - name: APK derle
         working-directory: tabu-android
         run: ./gradlew --no-daemon assembleDebug

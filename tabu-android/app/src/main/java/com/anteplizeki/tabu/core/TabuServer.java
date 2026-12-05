@@ -64,9 +64,17 @@ public final class TabuServer {
     private volatile boolean running = false;
 
     public TabuServer(int port, AssetSource assets, String wordsJson) {
+        this(port, assets, wordsJson, null);
+    }
+
+    /**
+     * @param store oyun durumunun saklanacagi yer; null ise durum saklanmaz
+     *              (surec olurse oyun bastan baslar)
+     */
+    public TabuServer(int port, AssetSource assets, String wordsJson, StateStore store) {
         this.port = port;
         this.assets = assets;
-        this.engine = new GameEngine(GameEngine.parseDeck(wordsJson));
+        this.engine = new GameEngine(GameEngine.parseDeck(wordsJson), store);
     }
 
     private static java.util.concurrent.ThreadFactory daemon(String name) {

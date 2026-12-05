@@ -21,9 +21,22 @@ const check = (cond, msg) => {
 };
 
 class Client {
-    constructor(name) { this.name = name; this.pid = ''; this.view = null; }
+    constructor(name) {
+        this.name = name;
+        this.pid = '';
+        this.view = null;
+        this.kapatildi = false;   // testin bilerek kopardigi baglanti
+    }
+
+    /**
+     * Tarayicidaki EventSource gibi davranir: baglanti kopunca aynı kimlikle
+     * kendiliğinden geri baglanir. Sunucu surecinin oldugu durumlarda gercek
+     * istemcinin yaptigi da budur.
+     */
     connect() {
+        this.kapatildi = false;
         return new Promise((resolve, reject) => {
+            let cozuldu = false;
             const q = new URLSearchParams({ pid: this.pid, name: this.name });
             this.req = http.get(`${BASE}/api/stream?${q}`, (res) => {
                 let buf = '';
@@ -37,15 +50,36 @@ class Client {
                         const line = raw.split('\n').find((l) => l.startsWith('data: '));
                         if (!line) continue;
                         const payload = JSON.parse(line.slice(6));
-                        if (raw.includes('event: hello')) { this.pid = payload.id; resolve(); }
-                        else this.view = payload;
+                        if (raw.includes('event: hello')) {
+                            this.pid = payload.id;
+                            cozuldu = true;
+                            resolve();
+                        } else {
+                            this.view = payload;
+                        }
                     }
                 });
+                res.on('end', () => this.yenidenBaglan());
             });
-            this.req.on('error', reject);
+            this.req.on('error', (err) => {
+                if (cozuldu) this.yenidenBaglan();
+                else reject(err);
+            });
         });
     }
-    drop() { this.req.destroy(); }
+
+    yenidenBaglan() {
+        if (this.kapatildi) return;
+        setTimeout(() => {
+            if (this.kapatildi) return;
+            this.connect().catch(() => this.yenidenBaglan());
+        }, 300);
+    }
+
+    drop() {
+        this.kapatildi = true;
+        this.req.destroy();
+    }
 
     /**
      * Sunucudan itilen durumun beklenen hale gelmesini bekler.

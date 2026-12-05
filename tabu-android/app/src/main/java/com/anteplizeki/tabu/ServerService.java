@@ -75,9 +75,12 @@ public final class ServerService extends Service {
     private TabuServer startServer() throws IOException {
         String words = AndroidAssets.readText(getAssets(), "words.json");
         AndroidAssets assets = new AndroidAssets(getAssets());
+        // Android bellek sikistiginda on plandaki servisi bile oldurebiliyor;
+        // durum diske yazildigi icin servis geri geldiginde oyun kaldigi yerden surer.
+        FileStateStore store = new FileStateStore(new java.io.File(getFilesDir(), "oyun-durumu.json"));
         IOException last = null;
         for (int port : PORTS) {
-            TabuServer candidate = new TabuServer(port, assets, words);
+            TabuServer candidate = new TabuServer(port, assets, words, store);
             try {
                 candidate.start();
                 Log.i(TAG, "Sunucu " + candidate.joinUrl() + " adresinde açıldı");

@@ -72,7 +72,11 @@ public final class GameEngine {
 
     private static final List<String> SIRA = Arrays.asList("dogru", "tabu", "pas");
 
+    /** Yeniden baslatmada bu sureden eski bir oyun geri yuklenmez. */
+    private static final long RESTORE_WINDOW_MS = 6 * 60 * 60 * 1000L;
+
     private final List<Card> deckSource;
+    private final StateStore store;
     private final SecureRandom ids = new SecureRandom();
     private final Random rng = new Random();
 
@@ -94,7 +98,13 @@ public final class GameEngine {
     private long endsAt = 0;
 
     public GameEngine(List<Card> deck) {
+        this(deck, null);
+    }
+
+    public GameEngine(List<Card> deck, StateStore store) {
         this.deckSource = deck;
+        this.store = store;
+        restore();
     }
 
     /** words.json içeriğini Card listesine çevirir. */
@@ -188,6 +198,7 @@ public final class GameEngine {
     public synchronized boolean expireIfDue() {
         if (!phase.equals("playing") || System.currentTimeMillis() < endsAt) return false;
         finishTurn();
+        persist();
         return true;
     }
 
@@ -246,6 +257,7 @@ public final class GameEngine {
         }
         me.connected = true;
         me.name = safeName;
+        persist();
         return me;
     }
 
@@ -258,6 +270,7 @@ public final class GameEngine {
             players.remove(p);
             if (pid.equals(hostId)) hostId = players.isEmpty() ? null : players.get(0).id;
         }
+        persist();
     }
 
     // ------------------------------------------------------------- eylemler
@@ -365,6 +378,7 @@ public final class GameEngine {
             default:
                 return "Bilinmeyen işlem: " + type;
         }
+        persist();
         return null;
     }
 
@@ -376,6 +390,131 @@ public final class GameEngine {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    // ------------------------------------------------------------- kalıcılık
+
+    /** Durumu diske yazar. Her değişiklikten sonra çağrılır. */
+    private void persist() {
+        if (store == null) return;
+        try {
+            Json.Obj o = new Json.Obj();
+            o.put("savedAt", System.currentTimeMillis());
+            o.put("phase", phase);
+            o.put("hostId", hostId);
+            o.put("turnSeconds", turnSeconds);
+            o.put("passLimit", passLimit);
+            o.put("targetRounds", targetRounds);
+            o.put("turnNo", turnNo);
+            o.put("passesUsed", passesUsed);
+            o.put("endsAt", endsAt);
+
+            Json.Arr ps = new Json.Arr();
+            for (Player p : players) {
+                // Yeniden baslamada kimse bagli degil; herkes yeniden baglanir.
+                ps.add(new Json.Obj().put("id", p.id).put("name", p.name).put("team", p.team));
+            }
+            o.put("players", ps);
+
+            Json.Arr ts = new Json.Arr();
+            for (Turn t : turns) {
+                if (t == null) { ts.raw("null"); continue; }
+                ts.add(new Json.Obj()
+                        .put("team", t.team)
+                        .put("narratorId", t.narratorId)
+                        .put("narratorName", t.narratorName)
+                        .put("log", logArr(t.log)));
+            }
+            o.put("turns", ts);
+            o.put("card", currentCard == null ? null : cardObj(currentCard));
+
+            store.save(o.toString());
+        } catch (RuntimeException ignored) {
+            // Kalicilik oyunu bozmamali.
+        }
+    }
+
+    /** Varsa saklanan durumu geri yükler. Bozuk veya eski kayıt yok sayılır. */
+    @SuppressWarnings("unchecked")
+    private void restore() {
+        if (store == null) return;
+        String raw = null;
+        try {
+            raw = store.load();
+        } catch (RuntimeException ignored) { }
+        if (raw == null || raw.isEmpty()) return;
+
+        try {
+            Map<String, Object> o = (Map<String, Object>) Json.parse(raw);
+            long savedAt = num(o.get("savedAt"), 0);
+            if (System.currentTimeMillis() - savedAt > RESTORE_WINDOW_MS) return;
+
+            String savedPhase = (String) o.get("phase");
+            if (savedPhase == null || savedPhase.equals("lobby")) return;   // geri yuklenecek oyun yok
+
+            phase = savedPhase;
+            hostId = (String) o.get("hostId");
+            turnSeconds = (int) num(o.get("turnSeconds"), turnSeconds);
+            passLimit = (int) num(o.get("passLimit"), passLimit);
+            targetRounds = (int) num(o.get("targetRounds"), targetRounds);
+            turnNo = (int) num(o.get("turnNo"), 0);
+            passesUsed = (int) num(o.get("passesUsed"), 0);
+            endsAt = num(o.get("endsAt"), 0);
+
+            players.clear();
+            for (Object item : (List<Object>) o.get("players")) {
+                Map<String, Object> m = (Map<String, Object>) item;
+                Player p = new Player((String) m.get("id"), (String) m.get("name"), (String) m.get("team"));
+                p.connected = false;
+                players.add(p);
+            }
+
+            turns.clear();
+            for (Object item : (List<Object>) o.get("turns")) {
+                if (item == null) { turns.add(null); continue; }
+                Map<String, Object> m = (Map<String, Object>) item;
+                Turn t = new Turn((String) m.get("team"), (String) m.get("narratorId"),
+                                  (String) m.get("narratorName"));
+                for (Object e : (List<Object>) m.get("log")) {
+                    Map<String, Object> em = (Map<String, Object>) e;
+                    t.log.add(new LogEntry((String) em.get("kelime"),
+                            strings((List<Object>) em.get("yasakli")),
+                            (String) em.get("sonuc")));
+                }
+                turns.add(t);
+            }
+
+            Map<String, Object> card = (Map<String, Object>) o.get("card");
+            currentCard = card == null ? null
+                    : new Card((String) card.get("kelime"), strings((List<Object>) card.get("yasakli")));
+
+            // Deste sirasi saklanmiyor; yeniden karistiriyoruz.
+            deck = new ArrayList<>(deckSource);
+            Collections.shuffle(deck, rng);
+            deckPos = 0;
+        } catch (RuntimeException e) {
+            // Bozuk kayit: temiz baslamak, coken bir uygulamadan iyidir.
+            resetToLobby();
+        }
+    }
+
+    private void resetToLobby() {
+        phase = "lobby";
+        players.clear();
+        hostId = null;
+        turns.clear();
+        turnNo = 0;
+        currentCard = null;
+    }
+
+    private static long num(Object v, long fallback) {
+        return v instanceof Number ? ((Number) v).longValue() : fallback;
+    }
+
+    private static List<String> strings(List<Object> raw) {
+        List<String> out = new ArrayList<>();
+        if (raw != null) for (Object o : raw) out.add((String) o);
+        return out;
     }
 
     // --------------------------------------------------- oyuncuya özel görüm

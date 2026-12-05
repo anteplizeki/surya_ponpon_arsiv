@@ -1,7 +1,9 @@
 import com.anteplizeki.tabu.core.AssetSource;
+import com.anteplizeki.tabu.core.StateStore;
 import com.anteplizeki.tabu.core.TabuServer;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -11,15 +13,17 @@ import java.nio.file.Paths;
  * diskteki tabu/public klasöründen okur. Amaç, Node sürümüyle birebir aynı
  * davrandığını aynı test takımıyla doğrulayabilmek:
  *
- *   java -cp out DesktopMain ../tabu 8080
+ *   java -cp out DesktopMain ../tabu 8080 [durum-dosyasi.json]
  *   TABU_BASE=http://127.0.0.1:8080 node tabu/test/oyun.test.js
  */
 public final class DesktopMain {
     public static void main(String[] args) throws Exception {
         Path root = Paths.get(args.length > 0 ? args[0] : "tabu").toAbsolutePath().normalize();
         int port = args.length > 1 ? Integer.parseInt(args[1]) : 8080;
+        Path statePath = args.length > 2 ? Paths.get(args[2]).toAbsolutePath() : null;
+
         Path publicDir = root.resolve("public");
-        String words = new String(Files.readAllBytes(root.resolve("words.json")), "UTF-8");
+        String words = new String(Files.readAllBytes(root.resolve("words.json")), StandardCharsets.UTF_8);
 
         AssetSource assets = new AssetSource() {
             @Override public byte[] read(String path) throws IOException {
@@ -29,12 +33,31 @@ public final class DesktopMain {
             }
         };
 
-        TabuServer server = new TabuServer(port, assets, words);
+        StateStore store = statePath == null ? null : new StateStore() {
+            @Override public void save(String json) {
+                try {
+                    Files.write(statePath, json.getBytes(StandardCharsets.UTF_8));
+                } catch (IOException ignored) { }
+            }
+            @Override public String load() {
+                try {
+                    return Files.isRegularFile(statePath)
+                            ? new String(Files.readAllBytes(statePath), StandardCharsets.UTF_8)
+                            : null;
+                } catch (IOException e) {
+                    return null;
+                }
+            }
+        };
+
+        TabuServer server = new TabuServer(port, assets, words, store);
         server.start();
         System.out.println("\n  TABU (Java) sunucusu calisiyor");
         System.out.println("  Bu cihazda : http://localhost:" + port);
         for (String a : server.addresses()) System.out.println("  Arkadaslar : " + a);
-        System.out.println("  " + server.deckSize() + " kart yuklendi.\n");
+        System.out.println("  " + server.deckSize() + " kart yuklendi."
+                + (statePath != null ? " Durum: " + statePath : ""));
+        System.out.println();
         Thread.currentThread().join();
     }
 }
