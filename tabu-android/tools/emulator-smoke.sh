@@ -56,8 +56,18 @@ if [ "$PID_BEFORE" != "$PID_AFTER" ]; then
     echo "        ($PID_BEFORE -> $PID_AFTER). Oyun durumu bu yuzden sifirlandi."
 fi
 
+if [ "$PID_BEFORE" != "$PID_AFTER" ]; then
+    echo "--- surec neden olduruldu ---"
+    adb logcat -d | grep -iE "lmkd|lowmemorykiller|am_kill|kill ${PID_BEFORE}|Killing ${PID_BEFORE}|died|anteplizeki.*(die|kill)" \
+        | tail -25 || true
+    echo "--- cihaz bellegi ---"
+    adb shell cat /proc/meminfo 2>/dev/null | head -5 || true
+fi
+
 echo "--- uygulamayla ilgili sistem kayitlari ---"
-adb logcat -d | grep -iE "anteplizeki|lowmemorykiller|lmkd|am_kill|Killing|ANR in|FATAL" | tail -40 || true
+adb logcat -d | grep -iE "anteplizeki" \
+    | grep -viE "AppsFilter|ConnectivityService|NetworkFactory|CarrierSvc|ImsResolver|ActivityThread" \
+    | tail -25 || true
 
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then
     echo "HATA: uygulama cokmus."
