@@ -85,13 +85,22 @@ public final class TabuServer {
         try {
             byte[] sozlukVerisi = assets.read("sozluk.txt");
             byte[] harfVerisi = assets.read("harfler.json");
-            if (sozlukVerisi == null || harfVerisi == null) return null;
-            return new KelimeOyunu(
-                    new String(harfVerisi, StandardCharsets.UTF_8),
-                    new Sozluk(sozlukVerisi),
-                    new java.util.Random());
-        } catch (Exception e) {
-            return null;     // kelime oyunu olmadan da sunucu ayakta kalmalı
+            if (sozlukVerisi == null || harfVerisi == null) {
+                System.out.println("[tabu] kelime oyunu yok: sozluk="
+                        + (sozlukVerisi == null ? "bulunamadi" : sozlukVerisi.length + " bayt")
+                        + " harfler=" + (harfVerisi == null ? "bulunamadi" : "tamam"));
+                return null;
+            }
+            Sozluk sozluk = new Sozluk(sozlukVerisi);
+            KelimeOyunu oyun = new KelimeOyunu(
+                    new String(harfVerisi, StandardCharsets.UTF_8), sozluk, new java.util.Random());
+            System.out.println("[tabu] kelime oyunu hazir: " + sozluk.kelimeSayisi()
+                    + " kelime, " + oyun.tasSayisi() + " tas");
+            return oyun;
+        } catch (Throwable e) {
+            // Kelime oyunu olmadan da sunucu ayakta kalmali; sebebi loga yaz.
+            System.out.println("[tabu] kelime oyunu yuklenemedi: " + e);
+            return null;
         }
     }
 

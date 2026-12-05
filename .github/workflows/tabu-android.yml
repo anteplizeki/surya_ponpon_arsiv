@@ -87,6 +87,12 @@ jobs:
           set -eux
           cp "$(ls tabu-android/app/build/outputs/apk/debug/*.apk | head -1)" tabu.apk
           ls -lh tabu.apk
+          echo "--- APK icindeki varliklar ---"
+          unzip -l tabu.apk | grep -E "assets/|classes|resources" || true
+          if ! unzip -l tabu.apk | grep -q "assets/sozluk.txt"; then
+            echo "HATA: sozluk.txt APK icine girmemis."
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

@@ -50,7 +50,10 @@ if curl -fsS --max-time 6 -N "http://127.0.0.1:$HOST_PORT/api/stream?pid=&name=K
     echo "evet: sozluk ve harf dosyasi yuklendi"
 else
     echo "HATA: kelime oyunu yuklenemedi (sozluk APK icinde yok ya da okunamadi)."
-    adb logcat -d | tail -60
+    echo "--- uygulamanin kendi loglari ---"
+    adb logcat -d -s System.out:I TabuServer:V | tail -30
+    echo "--- APK icindeki varliklar ---"
+    adb shell pm path "$PKG" || true
     exit 1
 fi
 
