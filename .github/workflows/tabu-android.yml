@@ -1,0 +1,68 @@
+name: Tabu APK
+
+on:
+  push:
+    branches: [main, claude/tabu-game-design-1gqkly]
+    paths:
+      - 'tabu/**'
+      - 'tabu-android/**'
+      - '.github/workflows/tabu-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Node sunucusu testleri
+        run: node tabu/test/oyun.test.js
+
+      - name: Java cekirdegi ayni testlerden geciyor mu
+        run: |
+          mkdir -p /tmp/jc
+          javac -d /tmp/jc \
+            tabu-android/app/src/main/java/com/anteplizeki/tabu/core/*.java \
+            tabu-android/tools/DesktopMain.java
+          java -cp /tmp/jc DesktopMain tabu 8099 &
+          sleep 3
+          TABU_BASE=http://127.0.0.1:8099 node tabu/test/oyun.test.js
+
+      - name: APK derle
+        working-directory: tabu-android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: APK'yi adlandir
+        id: apk
+        run: |
+          src=$(ls tabu-android/app/build/outputs/apk/debug/*.apk | head -1)
+          cp "$src" tabu.apk
+          echo "path=tabu.apk" >> "$GITHUB_OUTPUT"
+          ls -lh tabu.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tabu-apk
+          path: tabu.apk
+          if-no-files-found: error
+
+      - name: Release'e yukle
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view tabu-apk >/dev/null 2>&1 || \
+            gh release create tabu-apk \
+              --title "Tabu APK" \
+              --notes "Ayni WiFi uzerinden oynanan Tabu. APK'yi telefona indirip kurun; sunucu olacak telefonda uygulamayi acin, digerleri ekranda yazan adrese tarayicidan girsin."
+          gh release upload tabu-apk tabu.apk --clobber

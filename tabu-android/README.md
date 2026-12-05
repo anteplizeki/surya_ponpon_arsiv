@@ -1,0 +1,80 @@
+# 🎤 Tabu — Android uygulaması
+
+Aynı WiFi'ye bağlı telefonlarla oynanan Tabu. Bir telefon uygulamayı açar ve
+**sunucu olur**; diğerleri (iPhone dahil) hiçbir şey kurmadan tarayıcıdan girer.
+İnternet gerekmez.
+
+## APK'yı indir
+
+En güncel APK her zaman burada:
+**[Releases → tabu-apk](../../releases/tag/tabu-apk)**
+
+Kurulum: APK'yı telefona indir, dokun, "bilinmeyen kaynaklara izin ver" çıkarsa onayla.
+
+## Nasıl çalışır
+
+```
+  [Android telefon]                    [diğer telefonlar]
+  ┌────────────────────┐
+  │ Tabu uygulaması    │   WiFi
+  │  ├ TabuServer      │ ◄────────────  Safari / Chrome
+  │  │  (HTTP + SSE)   │                http://192.168.1.34:8080
+  │  └ WebView         │ ◄── kendisi de aynı sunucuya bağlanır
+  └────────────────────┘
+```
+
+Uygulama açılınca ön planda bir servis başlar, telefonun yerel IP'sinde HTTP
+sunucusu dinler ve ekranın üstünde adresi gösterir. Ekran kapansa bile
+(wake lock + wifi lock) oyun kopmaz; bildirimdeki **Durdur** ile kapatılır.
+
+## Mimari
+
+| Dosya | Ne yapar |
+|---|---|
+| `core/GameEngine.java` | Oyun durumu, roller, puanlama, el sırası. **Android'den bağımsız saf Java.** |
+| `core/TabuServer.java` | HTTP + SSE sunucusu, statik dosya servisi. Yine saf Java. |
+| `core/Json.java` | Küçük JSON yazıcı/okuyucu (dış bağımlılık yok). |
+| `core/AssetSource.java` | Statik dosyaların nereden okunacağı soyutlaması. |
+| `AndroidAssets.java` | APK içindeki `assets/` klasörünü `AssetSource`'a bağlar. |
+| `ServerService.java` | Ön plan servisi: sunucu + wake/wifi lock + bildirim. |
+| `MainActivity.java` | Sunucuyu başlatır, WebView'da oyunu açar. |
+| `tools/DesktopMain.java` | Aynı çekirdeği masaüstünde koşturur (test için). |
+
+Uygulamanın **hiç dış kütüphane bağımlılığı yok** — AndroidX bile kullanmıyor.
+`app/build.gradle` içinde `dependencies` bloğu bulunmamasının sebebi bu.
+
+### Web istemcisi tek kaynaktan gelir
+
+`app/build.gradle` içindeki `prepareWebAssets` görevi, derleme sırasında
+`../tabu/public/` ve `../tabu/words.json` dosyalarını APK'nın `assets/`
+klasörüne kopyalar. Yani **Node sürümü ile APK aynı istemciyi ve aynı kart
+destesini paylaşır**, birbirinden ayrışamazlar.
+
+## Kendin derlemek
+
+Android Studio ile açıp çalıştırabilirsin, ya da komut satırından:
+
+```bash
+cd tabu-android
+./gradlew assembleDebug
+# -> app/build/outputs/apk/debug/app-debug.apk
+```
+
+Gerekenler: JDK 17 ve Android SDK (compileSdk 34). Başka bir şey yok.
+
+## Test
+
+Oyun mantığı Android'den bağımsız olduğu için masaüstünde koşuyor:
+
+```bash
+# Java çekirdeğini derle ve başlat
+javac -d /tmp/jc app/src/main/java/com/anteplizeki/tabu/core/*.java tools/DesktopMain.java
+java -cp /tmp/jc DesktopMain ../tabu 8099 &
+
+# Node sürümüyle birebir aynı test takımını Java sunucusuna karşı koştur
+TABU_BASE=http://127.0.0.1:8099 node ../tabu/test/oyun.test.js
+```
+
+Aynı 46 kontrol hem `node ../tabu/server.js` hem Java sunucusu için geçer —
+iki sürümün davranışının ayrışmadığını böyle garanti ediyoruz. CI her
+değişiklikte ikisini de koşturur.
