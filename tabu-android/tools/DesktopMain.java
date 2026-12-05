@@ -4,9 +4,11 @@ import com.anteplizeki.tabu.core.TabuServer;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Android'siz koşum: Java sunucusunu masaüstünde başlatır, statik dosyaları
@@ -35,8 +37,17 @@ public final class DesktopMain {
 
         StateStore store = statePath == null ? null : new StateStore() {
             @Override public void save(String json) {
+                // Android tarafindaki gibi atomik yaz: surec yazmanin ortasinda
+                // oldurulurse yarim dosya kalmasin, eski kayit saglam kalsin.
                 try {
-                    Files.write(statePath, json.getBytes(StandardCharsets.UTF_8));
+                    Path tmp = statePath.resolveSibling(statePath.getFileName() + ".tmp");
+                    Files.write(tmp, json.getBytes(StandardCharsets.UTF_8));
+                    try {
+                        Files.move(tmp, statePath, StandardCopyOption.ATOMIC_MOVE,
+                                StandardCopyOption.REPLACE_EXISTING);
+                    } catch (AtomicMoveNotSupportedException e) {
+                        Files.move(tmp, statePath, StandardCopyOption.REPLACE_EXISTING);
+                    }
                 } catch (IOException ignored) { }
             }
             @Override public String load() {
