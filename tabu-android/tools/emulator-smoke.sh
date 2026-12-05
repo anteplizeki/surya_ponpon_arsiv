@@ -45,8 +45,11 @@ adb shell dumpsys activity processes 2>/dev/null \
 
 # Sozluk (2.9 MB) APK icine girdi mi ve cihazda ayristirilabiliyor mu?
 echo "--- kelime oyunu APK icinde yuklu mu ---"
-if curl -fsS --max-time 6 -N "http://127.0.0.1:$HOST_PORT/api/stream?pid=&name=Kontrol" 2>/dev/null \
-     | head -c 4000 | grep -q '"kelimeVar":true'; then
+# Not: betikte pipefail acik. SSE akisini --max-time ile kestigimiz icin curl
+# sifirdan farkli donuyor; dogrudan boru hattini kosullamak grep basarili olsa
+# bile hata sayilmasina yol aciyordu. Once ciktiyi aliyoruz.
+kelimeCevap=$(curl -sS --max-time 6 -N "http://127.0.0.1:$HOST_PORT/api/stream?pid=&name=Kontrol" 2>/dev/null | head -c 4000 || true)
+if printf '%s' "$kelimeCevap" | grep -q '"kelimeVar":true'; then
     echo "evet: sozluk ve harf dosyasi yuklendi"
 else
     echo "HATA: kelime oyunu yuklenemedi (sozluk APK icinde yok ya da okunamadi)."
