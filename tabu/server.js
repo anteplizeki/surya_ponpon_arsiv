@@ -30,7 +30,6 @@ const state = {
     turnNo: 0,
     current: null,             // {card, passesUsed, endsAt}
 };
-let turnTimer = null;
 
 const uid = () => crypto.randomBytes(8).toString('hex');
 const teamOf = (i) => (i % 2 === 0 ? 'A' : 'B');
@@ -84,8 +83,19 @@ function roleOf(player) {
 }
 
 // --------------------------------------------------------------- el yönetimi
+/**
+ * Süresi dolmuş eli kapatır. Tek seferlik bir zamanlayıcıya güvenmiyoruz:
+ * telefon işi kısarsa o görev gecikebilir ve el hiç bitmeyebilir. Bunun
+ * yerine sık aralıklarla ve her eylem/görüm öncesi kontrol ediyoruz.
+ * (Java sunucusu da birebir aynı şekilde çalışır.)
+ */
+function expireIfDue() {
+    if (state.phase !== 'playing' || !state.current || Date.now() < state.current.endsAt) return false;
+    finishTurn();
+    return true;
+}
+
 function prepareTurn() {
-    clearTimeout(turnTimer);
     state.current = null;
     if (state.turnNo >= totalTurns()) {
         state.phase = 'gameover';
@@ -113,15 +123,9 @@ function beginTurn() {
         endsAt: Date.now() + state.settings.turnSeconds * 1000,
     };
     state.phase = 'playing';
-    clearTimeout(turnTimer);
-    turnTimer = setTimeout(() => {
-        finishTurn();
-        broadcast();
-    }, state.settings.turnSeconds * 1000 + 50);
 }
 
 function finishTurn() {
-    clearTimeout(turnTimer);
     state.current = null;
     state.phase = 'summary';
 }
@@ -140,6 +144,7 @@ function resolveCard(sonuc) {
 
 // ------------------------------------------------------ her oyuncuya özel gör
 function viewFor(playerId) {
+    expireIfDue();
     const me = playerById(playerId);
     const role = roleOf(me);
     const narrator = activeNarrator();
@@ -197,6 +202,12 @@ function broadcast() {
     }
 }
 
+// El süresinin dolmasını yakalayan tik.
+setInterval(() => {
+    if (expireIfDue()) broadcast();
+}, 250).unref();
+
+// Araya giren vekillerin bağlantıyı kesmemesi için canlılık sinyali.
 setInterval(() => {
     for (const [pid, res] of clients) {
         try { res.write(': ping\n\n'); } catch { clients.delete(pid); }
@@ -205,6 +216,7 @@ setInterval(() => {
 
 // -------------------------------------------------------------------- eylemler
 function handleAction(pid, type, payload = {}) {
+    expireIfDue();
     const me = playerById(pid);
     if (!me) return { error: 'Oyuncu bulunamadı. Sayfayı yenile.' };
     const isHost = me.id === state.hostId;
@@ -297,7 +309,6 @@ function handleAction(pid, type, payload = {}) {
         }
         case 'yeniOyun': {
             if (!isHost) return { error: 'Bunu sadece kurucu yapabilir.' };
-            clearTimeout(turnTimer);
             state.phase = 'lobby';
             state.deck = [];
             state.deckPos = 0;

@@ -57,8 +57,8 @@ public final class TabuServer {
     private final AssetSource assets;
     private final GameEngine engine;
     private final List<SseClient> clients = new CopyOnWriteArrayList<>();
-    private final ScheduledExecutorService pinger =
-            Executors.newSingleThreadScheduledExecutor(daemon("tabu-ping"));
+    private final ScheduledExecutorService ticker =
+            Executors.newSingleThreadScheduledExecutor(daemon("tabu-tick"));
     private ServerSocket serverSocket;
     private Thread acceptThread;
     private volatile boolean running = false;
@@ -66,7 +66,7 @@ public final class TabuServer {
     public TabuServer(int port, AssetSource assets, String wordsJson) {
         this.port = port;
         this.assets = assets;
-        this.engine = new GameEngine(GameEngine.parseDeck(wordsJson), this::broadcast);
+        this.engine = new GameEngine(GameEngine.parseDeck(wordsJson));
     }
 
     private static java.util.concurrent.ThreadFactory daemon(String name) {
@@ -107,7 +107,18 @@ public final class TabuServer {
         acceptThread.setDaemon(true);
         acceptThread.start();
 
-        pinger.scheduleAtFixedRate(() -> {
+        // El suresinin dolmasini tek seferlik bir zamanlayiciya birakmiyoruz:
+        // telefon bir an isi kisarsa o gorev gecikebilir ve el hic bitmeyebilir.
+        // Bunun yerine sik araliklarla kontrol ediyoruz; gecikme olsa bile
+        // islem isler islemez el kapanir.
+        ticker.scheduleWithFixedDelay(() -> {
+            try {
+                if (engine.expireIfDue()) broadcast();
+            } catch (RuntimeException ignored) { }
+        }, 250, 250, TimeUnit.MILLISECONDS);
+
+        // Araya giren vekillerin baglantiyi kesmemesi icin canlilik sinyali.
+        ticker.scheduleWithFixedDelay(() -> {
             for (SseClient c : clients) {
                 try {
                     c.send(": ping\n\n");
@@ -122,8 +133,7 @@ public final class TabuServer {
         running = false;
         for (SseClient c : clients) c.close();
         clients.clear();
-        pinger.shutdownNow();
-        engine.shutdown();
+        ticker.shutdownNow();
         try { if (serverSocket != null) serverSocket.close(); } catch (IOException ignored) { }
     }
 

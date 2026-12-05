@@ -7,15 +7,17 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Tabu oyun durumu. Android'den bağımsız saf Java, böylece masaüstünde de
  * aynı kodu koşturup test edebiliyoruz. Tüm genel metotlar synchronized:
  * her HTTP bağlantısı kendi iş parçacığında çalışıyor.
+ *
+ * Sınıfın kendi iş parçacığı yoktur. El süresinin dolması bir zamanlayıcı
+ * görevine değil, {@link #expireIfDue()} çağrısına bağlıdır: sunucu bunu hem
+ * düzenli olarak tikler hem de her eylem ve her görüm üretiminde kontrol eder.
+ * Böylece telefon bir an için işi kıssa bile el, süresi dolmuş halde asla
+ * "oynanıyor" görünmez.
  */
 public final class GameEngine {
 
@@ -71,12 +73,6 @@ public final class GameEngine {
     private static final List<String> SIRA = Arrays.asList("dogru", "tabu", "pas");
 
     private final List<Card> deckSource;
-    private final Runnable onChange;             // durum değişince yayın tetikler
-    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "tabu-timer");
-        t.setDaemon(true);
-        return t;
-    });
     private final SecureRandom ids = new SecureRandom();
     private final Random rng = new Random();
 
@@ -96,11 +92,9 @@ public final class GameEngine {
     private Card currentCard = null;
     private int passesUsed = 0;
     private long endsAt = 0;
-    private ScheduledFuture<?> turnTimer = null;
 
-    public GameEngine(List<Card> deck, Runnable onChange) {
+    public GameEngine(List<Card> deck) {
         this.deckSource = deck;
-        this.onChange = onChange;
     }
 
     /** words.json içeriğini Card listesine çevirir. */
@@ -185,15 +179,19 @@ public final class GameEngine {
 
     // ---------------------------------------------------------- el yönetimi
 
-    private void cancelTimer() {
-        if (turnTimer != null) {
-            turnTimer.cancel(false);
-            turnTimer = null;
-        }
+    /**
+     * Süresi dolmuş eli kapatır. Sunucunun tik görevi ile her eylemden ve her
+     * görüm üretiminden önce çağrılır.
+     *
+     * @return el bu çağrıda kapandıysa true (çağıran yayın yapmalı)
+     */
+    public synchronized boolean expireIfDue() {
+        if (!phase.equals("playing") || System.currentTimeMillis() < endsAt) return false;
+        finishTurn();
+        return true;
     }
 
     private void prepareTurn() {
-        cancelTimer();
         currentCard = null;
         if (turnNo >= totalTurns()) {
             phase = "gameover";
@@ -216,21 +214,9 @@ public final class GameEngine {
         passesUsed = 0;
         endsAt = System.currentTimeMillis() + turnSeconds * 1000L;
         phase = "playing";
-        cancelTimer();
-        System.out.println("[tabu] el basladi, sure " + turnSeconds + " sn");
-        turnTimer = timer.schedule(() -> {
-            System.out.println("[tabu] zamanlayici tetiklendi");
-            synchronized (GameEngine.this) {
-                if (!phase.equals("playing")) return;
-                finishTurn();
-            }
-            if (onChange != null) onChange.run();
-            System.out.println("[tabu] el otomatik bitti, yayin yapildi");
-        }, turnSeconds * 1000L + 50, TimeUnit.MILLISECONDS);
     }
 
     private void finishTurn() {
-        cancelTimer();
         currentCard = null;
         phase = "summary";
     }
@@ -278,6 +264,7 @@ public final class GameEngine {
 
     /** Eylemi uygular. Hata varsa mesajı döner, başarılıysa null. */
     public synchronized String handleAction(String pid, String type, Map<String, String> payload) {
+        expireIfDue();
         Player me = playerById(pid);
         if (me == null) return "Oyuncu bulunamadı. Sayfayı yenile.";
         boolean isHost = me.id.equals(hostId);
@@ -367,7 +354,6 @@ public final class GameEngine {
             }
             case "yeniOyun": {
                 if (!isHost) return "Bunu sadece kurucu yapabilir.";
-                cancelTimer();
                 phase = "lobby";
                 deck = new ArrayList<>();
                 deckPos = 0;
@@ -412,6 +398,7 @@ public final class GameEngine {
 
     /** Oyuncunun görmesi gerekeni -ve sadece onu- JSON olarak üretir. */
     public synchronized String viewJson(String pid, String joinUrl) {
+        expireIfDue();
         Player me = playerById(pid);
         String role = roleOf(me);
         Player narrator = activeNarrator();
@@ -491,6 +478,4 @@ public final class GameEngine {
         }
         return v.toString();
     }
-
-    public void shutdown() { timer.shutdownNow(); }
 }
