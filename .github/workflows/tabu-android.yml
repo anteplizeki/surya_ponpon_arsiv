@@ -72,6 +72,9 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      - name: Yazarken odak dusuyor mu (klavye)
+        run: node tabu-android/tools/klavye.test.js
+
       - name: Tabu'yu arayuzden bastan sona oyna
         run: node tabu-android/tools/arayuz.test.js
 

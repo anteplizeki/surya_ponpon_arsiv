@@ -569,7 +569,24 @@
         // Kelime oyunu yatayda tam ekranı kullanır; diğer ekranlar dar kolonda kalır.
         const yatayKelime = view.phase === 'kelime' && window.innerWidth >= window.innerHeight;
         app.className = yatayKelime ? 'kl-aktif' : '';
+
+        // Yazarken ekran yenilenirse (ör. başka biri odaya girdiğinde) input
+        // yok edilip odak düşmesin: değer, odak ve imleç yerine konur.
+        const aktif = document.activeElement;
+        const koru = aktif && aktif.id && aktif.tagName === 'INPUT' && app.contains(aktif)
+            ? { id: aktif.id, deger: aktif.value, bas: aktif.selectionStart, son: aktif.selectionEnd }
+            : null;
+
         app.innerHTML = html;
+
+        if (koru) {
+            const yeni = document.getElementById(koru.id);
+            if (yeni) {
+                yeni.value = koru.deger;
+                yeni.focus({ preventScroll: true });
+                try { yeni.setSelectionRange(koru.bas, koru.son); } catch { /* number input */ }
+            }
+        }
         tick();
     }
 
@@ -724,10 +741,17 @@
     document.addEventListener('click', keepAwake, { once: true });
 
     // Telefon yan çevrilince tahtayı yeni ölçüye göre yeniden çiz.
+    //
+    // Yalnızca kelime oyununda: tahtanın kare boyu ekran ölçüsünden hesaplanıyor,
+    // başka hiçbir ekran piksel ölçüsüne bağlı değil. Her resize'da yeniden
+    // çizmek zararlıydı, çünkü Android'de yazı klavyesi açılınca da resize
+    // tetikleniyor; yeniden çizim input'u yok edip odağı düşürüyor, klavye
+    // kapanıyor ve kullanıcı adını yazamıyordu.
     let cizZamanlayici = null;
     window.addEventListener('resize', () => {
+        if (!view || view.phase !== 'kelime') return;
         clearTimeout(cizZamanlayici);
-        cizZamanlayici = setTimeout(render, 120);
+        cizZamanlayici = setTimeout(render, 150);
     });
 
     // --------------------------------------------------------------- başlangıç
