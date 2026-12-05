@@ -76,5 +76,23 @@ TABU_BASE=http://127.0.0.1:8099 node ../tabu/test/oyun.test.js
 ```
 
 Aynı 46 kontrol hem `node ../tabu/server.js` hem Java sunucusu için geçer —
-iki sürümün davranışının ayrışmadığını böyle garanti ediyoruz. CI her
-değişiklikte ikisini de koşturur.
+iki sürümün davranışının ayrışmadığını böyle garanti ediyoruz.
+
+CI üç aşama koşar ve **ancak üçü de geçerse** APK yayınlanır:
+
+1. Node sunucusuna karşı test takımı
+2. Java çekirdeğine karşı aynı test takımı
+3. **Gerçek cihaz testi:** APK bir API 34 emülatörüne kurulur, uygulama
+   açılır ve `adb` port yönlendirmesiyle aynı 46 kontrol *uygulamanın kendi
+   sunucusuna* koşturulur. Yani yayınlanan her APK'nın gerçekten bir
+   Android'de çalıştığı doğrulanmıştır — sadece derlendiği değil.
+
+### El süresi neden zamanlayıcıya bağlı değil
+
+İlk sürümde el süresi tek seferlik bir `schedule()` görevine bağlıydı.
+Emülatör testinde bu görev bir kez aç kaldı ve **el hiç bitmedi**. Oyunun
+ortasında bunun olması kabul edilemez olduğu için mekanizma değişti:
+`GameEngine` artık hiç iş parçacığı tutmuyor, sürenin dolması
+`expireIfDue()` çağrısına bağlı. Bu çağrı hem 250 ms'lik tikte hem de her
+eylem ve her görüm üretiminden önce yapılıyor; telefon bir an işi kıssa
+bile hiçbir istemci süresi dolmuş bir eli "oynanıyor" göremiyor.
