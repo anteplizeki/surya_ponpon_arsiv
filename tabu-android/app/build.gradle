@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Web istemcisi ve kart destesi tek kaynaktan gelir: ../tabu
+// Böylece Node sürümüyle APK asla birbirinden ayrışmaz.
+def webAssets = layout.buildDirectory.dir('generated/webAssets')
+
+tasks.register('prepareWebAssets', Copy) {
+    description = 'tabu/public ve words.json dosyalarini APK assets klasorune kopyalar'
+    from(rootProject.file('../tabu/public'))
+    from(rootProject.file('../tabu')) {
+        include 'words.json'
+    }
+    from(rootProject.file('../kelime')) {
+        include 'sozluk.txt'
+        include 'harfler.json'
+    }
+    into webAssets
+}
+
+android {
+    namespace 'com.anteplizeki.tabu'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.anteplizeki.tabu'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += webAssets
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        debug {
+            // Arkadaslar arasinda yan yukleme icin debug imzasi yeterli.
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+// Assets birlestirilmeden once web dosyalari hazir olsun.
+tasks.withType(com.android.build.gradle.tasks.MergeSourceSetFolders).configureEach {
+    dependsOn 'prepareWebAssets'
+}
