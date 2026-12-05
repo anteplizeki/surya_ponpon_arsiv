@@ -121,7 +121,7 @@ public final class TabuServer {
         // islem isler islemez el kapanir.
         ticker.scheduleWithFixedDelay(() -> {
             try {
-                if (engine.expireIfDue()) broadcast();
+                if (engine.settle()) broadcast();
             } catch (RuntimeException ignored) { }
         }, 250, 250, TimeUnit.MILLISECONDS);
 

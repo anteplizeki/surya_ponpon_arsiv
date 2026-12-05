@@ -55,11 +55,67 @@ function drawCard() {
     return state.deck[state.deckPos++];
 }
 
-/** Anlatan: takımın kaçıncı eliyse o sırada olan üye (dönüşümlü). */
-function activeNarrator() {
-    const crew = membersOf(activeTeam());
+/**
+ * Takımın sırası gelen üyesini seçer (dönüşümlü). Mümkünse bağlı olanlardan
+ * seçer: çevrimdışı birine anlatan rolü verilirse kimse eli başlatamaz ve
+ * oyun kilitlenir.
+ */
+function pickNarrator(team, nth) {
+    const crew = membersOf(team);
     if (crew.length === 0) return null;
-    return crew[Math.floor(state.turnNo / 2) % crew.length];
+    const online = crew.filter((p) => p.connected);
+    const pool = online.length ? online : crew;
+    return pool[nth % pool.length];
+}
+
+/**
+ * Bu elin anlatanı. El başlarken belirlenir ve el boyunca sabit kalır:
+ * oyunun ortasında birinin bağlantısı titrerse kelime el değiştirmesin.
+ */
+function currentNarrator() {
+    const turn = state.turns[state.turnNo];
+    if (!turn) return pickNarrator(activeTeam(), Math.floor(state.turnNo / 2));
+    const p = playerById(turn.narratorId);
+    if (p) return p;
+    const alt = pickNarrator(turn.team, Math.floor(state.turnNo / 2));
+    if (alt) {
+        turn.narratorId = alt.id;
+        turn.narratorName = alt.name;
+    }
+    return alt;
+}
+
+/** Hazırlık aşamasında anlatan çevrimdışıysa bağlı bir takım arkadaşına devreder. */
+function reassignNarratorIfAbsent() {
+    if (state.phase !== 'ready') return false;
+    const turn = state.turns[state.turnNo];
+    if (!turn) return false;
+    const cur = playerById(turn.narratorId);
+    if (cur && cur.connected) return false;
+    const alt = pickNarrator(turn.team, Math.floor(state.turnNo / 2));
+    if (!alt || !alt.connected || alt.id === turn.narratorId) return false;
+    turn.narratorId = alt.id;
+    turn.narratorName = alt.name;
+    return true;
+}
+
+/**
+ * Tarayıcı hafızasını kaybeden oyuncu yeni kimlikle döner. Aynı isimde
+ * çevrimdışı tek bir kayıt varsa onu devralırız; yoksa listede hayalet bir
+ * oyuncu birikir ve anlatan rolü o hayalete takılıp oyunu kilitler.
+ */
+function adoptStaleSlot(pid, name) {
+    const adaylar = state.players.filter(
+        (p) => !p.connected && p.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'));
+    if (adaylar.length !== 1) return null;    // birden fazla aday varsa karıştırma
+    const stale = adaylar[0];
+    const oldId = stale.id;
+    stale.id = pid || uid();
+    if (state.hostId === oldId) state.hostId = stale.id;
+    for (const t of state.turns) {
+        if (t && t.narratorId === oldId) t.narratorId = stale.id;
+    }
+    return stale;
 }
 
 function scores() {
@@ -76,7 +132,7 @@ function scores() {
 function roleOf(player) {
     if (!player || !player.team) return 'izleyici';
     if (state.phase === 'lobby' || state.phase === 'gameover') return 'izleyici';
-    const narrator = activeNarrator();
+    const narrator = currentNarrator();
     if (narrator && narrator.id === player.id) return 'anlatan';
     if (player.team === activeTeam()) return 'tahminci';
     return 'denetci';
@@ -89,9 +145,27 @@ function roleOf(player) {
  * yerine sık aralıklarla ve her eylem/görüm öncesi kontrol ediyoruz.
  * (Java sunucusu da birebir aynı şekilde çalışır.)
  */
-function expireIfDue() {
-    if (state.phase !== 'playing' || !state.current || Date.now() < state.current.endsAt) return false;
-    finishTurn();
+function settle() {
+    let changed = false;
+    if (state.phase === 'playing' && state.current && Date.now() >= state.current.endsAt) {
+        finishTurn();
+        changed = true;
+    }
+    if (reassignNarratorIfAbsent()) changed = true;
+    if (reassignHostIfAbsent()) changed = true;
+    return changed;
+}
+
+/**
+ * Kurucu çevrimdışı kalırsa yetkiyi bağlı bir oyuncuya devreder. Yoksa oyunu
+ * başlatacak, sıfırlayacak veya ayar değiştirecek kimse kalmaz.
+ */
+function reassignHostIfAbsent() {
+    const host = playerById(state.hostId);
+    if (host && host.connected) return false;
+    const alive = state.players.find((p) => p.connected);
+    if (!alive || alive.id === state.hostId) return false;
+    state.hostId = alive.id;
     return true;
 }
 
@@ -101,7 +175,7 @@ function prepareTurn() {
         state.phase = 'gameover';
         return;
     }
-    const narrator = activeNarrator();
+    const narrator = pickNarrator(activeTeam(), Math.floor(state.turnNo / 2));
     if (!narrator) {                    // takım boş kaldıysa eli atla
         state.turnNo += 1;
         return prepareTurn();
@@ -144,10 +218,10 @@ function resolveCard(sonuc) {
 
 // ------------------------------------------------------ her oyuncuya özel gör
 function viewFor(playerId) {
-    expireIfDue();
+    settle();
     const me = playerById(playerId);
     const role = roleOf(me);
-    const narrator = activeNarrator();
+    const narrator = currentNarrator();
     const turn = state.turns[state.turnNo] || null;
 
     // Kelime sadece anlatan ve karşı takım (denetçi) tarafından görülebilir.
@@ -204,7 +278,7 @@ function broadcast() {
 
 // El süresinin dolmasını yakalayan tik.
 setInterval(() => {
-    if (expireIfDue()) broadcast();
+    if (settle()) broadcast();
 }, 250).unref();
 
 // Araya giren vekillerin bağlantıyı kesmemesi için canlılık sinyali.
@@ -216,7 +290,7 @@ setInterval(() => {
 
 // -------------------------------------------------------------------- eylemler
 function handleAction(pid, type, payload = {}) {
-    expireIfDue();
+    settle();
     const me = playerById(pid);
     if (!me) return { error: 'Oyuncu bulunamadı. Sayfayı yenile.' };
     const isHost = me.id === state.hostId;
@@ -243,8 +317,13 @@ function handleAction(pid, type, payload = {}) {
         }
         case 'kick': {
             if (!isHost) return { error: 'Bunu sadece kurucu yapabilir.' };
-            if (state.phase !== 'lobby') return { error: 'Oyun sırasında oyuncu çıkarılamaz.' };
+            const victim = playerById(payload.id);
+            if (!victim) break;
+            if (state.phase !== 'lobby' && victim.connected) {
+                return { error: 'Oyun sırasında sadece çevrimdışı oyuncu çıkarılabilir.' };
+            }
             state.players = state.players.filter((p) => p.id !== payload.id);
+            if (state.hostId === payload.id) state.hostId = state.players[0]?.id || null;
             clients.get(payload.id)?.end();
             clients.delete(payload.id);
             break;
@@ -380,6 +459,7 @@ const server = http.createServer(async (req, res) => {
         const name = (url.searchParams.get('name') || '').trim().slice(0, 20) || 'Oyuncu';
         let me = playerById(pid);
 
+        if (!me) me = adoptStaleSlot(pid, name);
         if (!me) {
             me = { id: pid || uid(), name, team: teamOf(state.players.length), connected: true };
             state.players.push(me);
@@ -409,6 +489,8 @@ const server = http.createServer(async (req, res) => {
                     state.players = state.players.filter((x) => x.id !== me.id);
                     if (state.hostId === me.id) state.hostId = state.players[0]?.id || null;
                 }
+                // Giden kişi anlatansa rolü hemen bağlı birine devret.
+                reassignNarratorIfAbsent();
                 broadcast();
             }
         });

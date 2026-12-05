@@ -33,7 +33,9 @@ public final class GameEngine {
     }
 
     public static final class Player {
-        public final String id;
+        // Oyuncu tarayici hafizasini kaybedip yeni kimlikle donunce, hayalet
+        // birakmamak icin eski kaydin kimligi guncellenir.
+        public String id;
         public String name;
         public String team;          // "A" | "B"
         public boolean connected;
@@ -58,8 +60,9 @@ public final class GameEngine {
 
     private static final class Turn {
         final String team;
-        final String narratorId;
-        final String narratorName;
+        // Anlatan cevrimdisi kalirsa hazirlik asamasinda bagli birine devredilir.
+        String narratorId;
+        String narratorName;
         final List<LogEntry> log = new ArrayList<>();
         Turn(String team, String narratorId, String narratorName) {
             this.team = team;
@@ -151,17 +154,55 @@ public final class GameEngine {
         return null;
     }
 
-    /** Anlatan: takımın kaçıncı eliyse o sırada olan üye (dönüşümlü). */
-    private Player activeNarrator() {
-        List<Player> crew = membersOf(activeTeam());
+    /**
+     * Takımın sırası gelen üyesini seçer (dönüşümlü). Mümkünse bağlı olanlardan
+     * seçer: çevrimdışı birine anlatan rolü verilirse kimse eli başlatamaz ve
+     * oyun kilitlenir.
+     */
+    private Player pickNarrator(String team, int nth) {
+        List<Player> crew = membersOf(team);
         if (crew.isEmpty()) return null;
-        return crew.get((turnNo / 2) % crew.size());
+        List<Player> online = new ArrayList<>();
+        for (Player p : crew) if (p.connected) online.add(p);
+        List<Player> pool = online.isEmpty() ? crew : online;
+        return pool.get(Math.floorMod(nth, pool.size()));
+    }
+
+    /**
+     * Bu elin anlatanı. El başlarken belirlenir ve el boyunca sabit kalır:
+     * oyunun ortasında birinin bağlantısı titrerse kelime el değiştirmesin.
+     */
+    private Player currentNarrator() {
+        Turn t = (turnNo >= 0 && turnNo < turns.size()) ? turns.get(turnNo) : null;
+        if (t == null) return pickNarrator(activeTeam(), turnNo / 2);
+        Player p = playerById(t.narratorId);
+        if (p != null) return p;
+        Player alt = pickNarrator(t.team, turnNo / 2);   // anlatan listeden dusmus
+        if (alt != null) {
+            t.narratorId = alt.id;
+            t.narratorName = alt.name;
+        }
+        return alt;
+    }
+
+    /** Hazırlık aşamasında anlatan çevrimdışıysa bağlı bir takım arkadaşına devreder. */
+    private boolean reassignNarratorIfAbsent() {
+        if (!phase.equals("ready")) return false;
+        Turn t = (turnNo < turns.size()) ? turns.get(turnNo) : null;
+        if (t == null) return false;
+        Player cur = playerById(t.narratorId);
+        if (cur != null && cur.connected) return false;
+        Player alt = pickNarrator(t.team, turnNo / 2);
+        if (alt == null || !alt.connected || alt.id.equals(t.narratorId)) return false;
+        t.narratorId = alt.id;
+        t.narratorName = alt.name;
+        return true;
     }
 
     private String roleOf(Player p) {
         if (p == null || p.team == null) return "izleyici";
         if (phase.equals("lobby") || phase.equals("gameover")) return "izleyici";
-        Player narrator = activeNarrator();
+        Player narrator = currentNarrator();
         if (narrator != null && narrator.id.equals(p.id)) return "anlatan";
         if (p.team.equals(activeTeam())) return "tahminci";
         return "denetci";
@@ -190,16 +231,40 @@ public final class GameEngine {
     // ---------------------------------------------------------- el yönetimi
 
     /**
-     * Süresi dolmuş eli kapatır. Sunucunun tik görevi ile her eylemden ve her
-     * görüm üretiminden önce çağrılır.
+     * Zamana ve bağlantılara göre kendiliğinden olması gerekenleri yapar:
+     * süresi dolmuş eli kapatır, çevrimdışı kalmış anlatanı devreder.
+     * Sunucunun tik görevi ile her eylemden ve her görüm üretiminden önce
+     * çağrılır, böylece hiçbir istemci takılmış bir durum görmez.
      *
-     * @return el bu çağrıda kapandıysa true (çağıran yayın yapmalı)
+     * @return durum değiştiyse true (çağıran yayın yapmalı)
      */
-    public synchronized boolean expireIfDue() {
-        if (!phase.equals("playing") || System.currentTimeMillis() < endsAt) return false;
-        finishTurn();
-        persist();
-        return true;
+    public synchronized boolean settle() {
+        boolean changed = false;
+        if (phase.equals("playing") && currentCard != null && System.currentTimeMillis() >= endsAt) {
+            finishTurn();
+            changed = true;
+        }
+        if (reassignNarratorIfAbsent()) changed = true;
+        if (reassignHostIfAbsent()) changed = true;
+        if (changed) persist();
+        return changed;
+    }
+
+    /**
+     * Kurucu çevrimdışı kalırsa yetkiyi bağlı bir oyuncuya devreder. Yoksa
+     * oyunu başlatacak, sıfırlayacak veya ayar değiştirecek kimse kalmaz.
+     */
+    private boolean reassignHostIfAbsent() {
+        Player host = playerById(hostId);
+        if (host != null && host.connected) return false;
+        for (Player p : players) {
+            if (p.connected) {
+                if (p.id.equals(hostId)) return false;
+                hostId = p.id;
+                return true;
+            }
+        }
+        return false;
     }
 
     private void prepareTurn() {
@@ -208,7 +273,7 @@ public final class GameEngine {
             phase = "gameover";
             return;
         }
-        Player narrator = activeNarrator();
+        Player narrator = pickNarrator(activeTeam(), turnNo / 2);
         if (narrator == null) {              // takım boş kaldıysa eli atla
             turnNo++;
             prepareTurn();
@@ -249,6 +314,7 @@ public final class GameEngine {
         if (safeName.isEmpty()) safeName = "Oyuncu";
 
         Player me = playerById(pid);
+        if (me == null) me = adoptStaleSlot(pid, safeName);
         if (me == null) {
             String id = (pid == null || pid.isEmpty()) ? newId() : pid;
             me = new Player(id, safeName, players.size() % 2 == 0 ? "A" : "B");
@@ -261,6 +327,35 @@ public final class GameEngine {
         return me;
     }
 
+    /**
+     * Tarayıcı hafızasını kaybeden oyuncu (gizli sekme, veri temizleme, yeni
+     * cihaz) yeni bir kimlikle döner. Aynı isimde çevrimdışı tek bir kayıt
+     * varsa onu devralırız; yoksa listede hayalet bir oyuncu birikir ve en
+     * kötüsü anlatan rolü o hayalete takılıp oyunu kilitler.
+     *
+     * @return devralınan kayıt, uygun kayıt yoksa null
+     */
+    private Player adoptStaleSlot(String pid, String name) {
+        Player stale = null;
+        int matches = 0;
+        for (Player p : players) {
+            if (!p.connected && p.name.equalsIgnoreCase(name)) {
+                stale = p;
+                matches++;
+            }
+        }
+        if (matches != 1) return null;          // birden fazla aday varsa karistirma
+
+        String oldId = stale.id;
+        String newId = (pid == null || pid.isEmpty()) ? newId() : pid;
+        stale.id = newId;
+        if (oldId.equals(hostId)) hostId = newId;
+        for (Turn t : turns) {
+            if (t != null && oldId.equals(t.narratorId)) t.narratorId = newId;
+        }
+        return stale;
+    }
+
     /** Bağlantı kopunca çağrılır. Lobideyse oyuncu listeden düşer. */
     public synchronized void disconnect(String pid) {
         Player p = playerById(pid);
@@ -270,6 +365,9 @@ public final class GameEngine {
             players.remove(p);
             if (pid.equals(hostId)) hostId = players.isEmpty() ? null : players.get(0).id;
         }
+        // Giden kisi anlatansa rolu hemen bagli birine devret; yayin bunun
+        // ardindan yapiliyor, kimse kilitli ekranda kalmiyor.
+        reassignNarratorIfAbsent();
         persist();
     }
 
@@ -277,7 +375,7 @@ public final class GameEngine {
 
     /** Eylemi uygular. Hata varsa mesajı döner, başarılıysa null. */
     public synchronized String handleAction(String pid, String type, Map<String, String> payload) {
-        expireIfDue();
+        settle();
         Player me = playerById(pid);
         if (me == null) return "Oyuncu bulunamadı. Sayfayı yenile.";
         boolean isHost = me.id.equals(hostId);
@@ -301,9 +399,13 @@ public final class GameEngine {
             }
             case "kick": {
                 if (!isHost) return "Bunu sadece kurucu yapabilir.";
-                if (!phase.equals("lobby")) return "Oyun sırasında oyuncu çıkarılamaz.";
                 Player victim = playerById(payload.get("id"));
-                if (victim != null) players.remove(victim);
+                if (victim == null) break;
+                if (!phase.equals("lobby") && victim.connected) {
+                    return "Oyun sırasında sadece çevrimdışı oyuncu çıkarılabilir.";
+                }
+                players.remove(victim);
+                if (victim.id.equals(hostId)) hostId = players.isEmpty() ? null : players.get(0).id;
                 break;
             }
             case "start": {
@@ -537,10 +639,10 @@ public final class GameEngine {
 
     /** Oyuncunun görmesi gerekeni -ve sadece onu- JSON olarak üretir. */
     public synchronized String viewJson(String pid, String joinUrl) {
-        expireIfDue();
+        settle();
         Player me = playerById(pid);
         String role = roleOf(me);
-        Player narrator = activeNarrator();
+        Player narrator = currentNarrator();
         Turn turn = (turnNo < turns.size()) ? turns.get(turnNo) : null;
         int[] sc = scores();
         boolean lobbyOrOver = phase.equals("lobby") || phase.equals("gameover");

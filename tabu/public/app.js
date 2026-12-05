@@ -178,9 +178,29 @@
             takım arkadaşı tahmin eder, karşı takım ekranı görüp tabu düdüğünü çalar.</p>`;
     }
 
+    /** Çevrimdışı oyuncu varsa uyarı; kurucu listeden çıkarabilir. */
+    function offlineNotice() {
+        const off = view.players.filter((p) => !p.connected);
+        if (off.length === 0) return '';
+        return `
+            <div class="card col">
+                <p class="muted">Bağlantısı kopan: ${off.map((p) => esc(p.name)).join(', ')}</p>
+                ${view.you.isHost ? off.map((p) => `
+                    <button class="ghost" data-act="kick" data-id="${p.id}">${esc(p.name)} oyuncusunu çıkar</button>
+                `).join('') : ''}
+            </div>`;
+    }
+
+    /** Kurucuya her zaman açık bir çıkış yolu: oyun takılırsa lobiye döner. */
+    function hostFooter() {
+        if (!view.you.isHost) return '';
+        return '<button class="block ghost" data-act="yeniOyun">⟳ Oyunu sıfırla (lobiye dön)</button>';
+    }
+
     function readyScreen() {
         const mine = view.you.role === 'anlatan';
         const teamCls = view.activeTeam === 'A' ? 'a' : 'b';
+        const takimArkadasiVar = view.players.filter((p) => p.team === view.activeTeam).length > 1;
         return `
             ${scoreboard()}
             <div class="banner ${teamCls}">${view.roundNo}. tur · ${esc(view.teamNames[view.activeTeam])}</div>
@@ -192,7 +212,16 @@
                     : view.you.role === 'tahminci'
                         ? '<p class="muted">Takım arkadaşın anlatacak, sen tahmin edeceksin. Hazır ol!</p>'
                         : '<p class="muted">Sen denetçisin. Başlayınca kelimeyi göreceksin, yasaklıyı söylerse tabu düdüğünü çal.</p>'}
-            </div>`;
+                ${!mine && view.you.isHost
+                    ? `<p class="muted">Anlatan başlatamıyorsa sen başlatabilirsin.</p>
+                       <button class="block" data-act="begin">Eli başlat</button>`
+                    : ''}
+                ${!takimArkadasiVar
+                    ? '<p class="muted">⚠️ Anlatanın takımında tahmin edecek kimse yok. Oyunun çalışması için her takımda en az 2 kişi olmalı.</p>'
+                    : ''}
+            </div>
+            ${offlineNotice()}
+            ${hostFooter()}`;
     }
 
     function wordCard(card) {
@@ -279,7 +308,11 @@
             <div class="grow"></div>
             ${canEdit
                 ? `<button class="block big ok" data-act="sonraki">${view.turnNo + 1 >= view.totalTurns ? 'Sonuçları gör' : 'Sıradaki el'}</button>`
-                : '<p class="muted center">Anlatanın devam etmesi bekleniyor…</p>'}`;
+                : '<p class="muted center">Anlatanın devam etmesi bekleniyor…</p>'}
+            ${!canEdit && view.you.isHost
+                ? '<button class="block" data-act="sonraki">Sıradaki ele geç</button>' : ''}
+            ${offlineNotice()}
+            ${hostFooter()}`;
     }
 
     function gameoverScreen() {

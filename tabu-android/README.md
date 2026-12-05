@@ -41,6 +41,8 @@ sunucusu dinler ve ekranın üstünde adresi gösterir. Ekran kapansa bile
 | `FileStateStore.java` | Oyun durumunu uygulamanın özel klasörüne yazar. |
 | `MainActivity.java` | Sunucuyu başlatır, WebView'da oyunu açar. |
 | `tools/DesktopMain.java` | Aynı çekirdeği masaüstünde koşturur (test için). |
+| `tools/arayuz.test.js` | Dört tarayıcı açıp oyunu arayüzden baştan sona oynar. |
+| `tools/kalicilik.test.js` | Sunucuyu `SIGKILL` ile öldürüp oyunun korunduğunu sınar. |
 
 Uygulamanın **hiç dış kütüphane bağımlılığı yok** — AndroidX bile kullanmıyor.
 `app/build.gradle` içinde `dependencies` bloğu bulunmamasının sebebi bu.
@@ -80,15 +82,38 @@ TABU_BASE=http://127.0.0.1:8099 node ../tabu/test/oyun.test.js
 Aynı 46 kontrol hem `node ../tabu/server.js` hem Java sunucusu için geçer —
 iki sürümün davranışının ayrışmadığını böyle garanti ediyoruz.
 
-CI dört aşama koşar ve **ancak dördü de geçerse** APK yayınlanır:
+CI altı aşama koşar ve **ancak altısı da geçerse** APK yayınlanır:
 
 1. Node sunucusuna karşı test takımı
 2. Java çekirdeğine karşı aynı test takımı
-3. Süreç öldürülürse oyunun korunduğu testi
-4. **Gerçek cihaz testi:** APK bir API 34 emülatörüne kurulur, uygulama
+3. Kilitlenme senaryoları (anlatan/kurucu kopması, hayalet oyuncu)
+4. Süreç öldürülürse oyunun korunduğu testi
+5. **Arayüz testi:** dört gerçek tarayıcı açılır, oyun baştan sona
+   *ekrana bakarak* oynanır. Sunucu testleri mantığı doğrular ama "butonun
+   hiç çıkmaması" gibi bir hatayı yakalayamaz; bunun için.
+6. **Gerçek cihaz testi:** APK bir API 34 emülatörüne kurulur, uygulama
    açılır ve `adb` port yönlendirmesiyle aynı 46 kontrol *uygulamanın kendi
    sunucusuna* koşturulur. Yani yayınlanan her APK'nın gerçekten bir
    Android'de çalıştığı doğrulanmıştır — sadece derlendiği değil.
+
+### Oyun neden kilitlenmiyor
+
+Gerçek oyunda yaşandı: anlatan seçilen oyuncunun bağlantısı koptu ve
+**hiç kimsenin ekranında "Başla" butonu çıkmadı**, oyun ilerleyemedi.
+Üç ayrı boşluk birleşince oluyordu, üçü de kapatıldı:
+
+| Boşluk | Çözüm |
+|---|---|
+| Anlatan çevrimdışı olabiliyordu | Anlatan mümkünse bağlı oyunculardan seçilir; hazırlık aşamasında çevrimdışı kalırsa bağlı bir takım arkadaşına devredilir. El başladıktan sonra sabit kalır, bağlantı titremesiyle kelime el değiştirmez. |
+| Kurucu çevrimdışı olabiliyordu | Kurucu yetkisi otomatik olarak bağlı bir oyuncuya geçer. |
+| Aynı isimle yeniden girince hayalet oyuncu birikiyordu | Aynı isimde çevrimdışı tek kayıt varsa yeni oturum onu devralır. |
+
+Ayrıca arayüzde kurucuya her zaman açık çıkış yolları var: anlatan
+başlatamıyorsa **eli kurucu başlatabilir**, kopan oyuncuyu listeden
+çıkarabilir ve **oyunu sıfırlayıp lobiye dönebilir**.
+
+`tabu/test/kilitlenme.test.js` bu senaryoları zorluyor ve her iki sunucuya
+karşı da koşuyor.
 
 ### Android uygulamayı öldürürse oyun kaybolmaz
 

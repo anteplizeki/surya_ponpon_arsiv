@@ -46,9 +46,22 @@ jobs:
           java -cp /tmp/jc DesktopMain tabu 8099 &
           sleep 3
           TABU_BASE=http://127.0.0.1:8099 node tabu/test/oyun.test.js
+          TABU_BASE=http://127.0.0.1:8099 node tabu/test/kilitlenme.test.js
+
+      - name: Oyun kilitlenebiliyor mu (Node)
+        run: node tabu/test/kilitlenme.test.js
 
       - name: Surec oldurulurse oyun korunuyor mu
         run: node tabu-android/tools/kalicilik.test.js
+
+      - name: Arayuz testi icin tarayici
+        working-directory: tabu-android/tools
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Oyunu arayuzden bastan sona oyna
+        run: node tabu-android/tools/arayuz.test.js
 
       - name: APK derle
         working-directory: tabu-android
