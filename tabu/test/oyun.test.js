@@ -46,6 +46,24 @@ class Client {
         });
     }
     drop() { this.req.destroy(); }
+
+    /**
+     * Sunucudan itilen durumun beklenen hale gelmesini bekler.
+     * Sabit sleep yerine bunu kullaniyoruz: yavas bir cihazda SSE olayi
+     * gec gelebilir ve sabit bekleme testi sahte sekilde dusurur. Kosul
+     * sure icinde saglanmazsa false doner, yani gercek hatalar yine yakalanir.
+     */
+    async until(pred, timeoutMs = 10000) {
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+            try {
+                if (this.view && pred(this.view)) return true;
+            } catch { /* alan henuz yok, beklemeye devam */ }
+            await wait(50);
+        }
+        return false;
+    }
+
     async act(type, payload = {}) {
         const body = new URLSearchParams({ pid: this.pid, type });
         for (const [k, v] of Object.entries(payload)) body.set(k, String(v));
@@ -54,16 +72,17 @@ class Client {
             headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
             body: body.toString(),
         });
-        await wait(60);
         return res.json();
     }
 }
 
 async function main() {
     const [ali, ayse, can, deniz] = ['Ali', 'Ayşe', 'Can', 'Deniz'].map((n) => new Client(n));
-    for (const c of [ali, ayse, can, deniz]) { await c.connect(); await wait(80); }
+    const hepsi = [ali, ayse, can, deniz];
+    for (const c of hepsi) await c.connect();
 
     console.log('\n\x1b[1m[Lobi]\x1b[0m');
+    for (const c of hepsi) await c.until((v) => v.players.length === 4);
     check(ali.view.players.length === 4, '4 oyuncu odada');
     check(ali.view.you.isHost, 'ilk giren kurucu oldu');
     check(ali.view.you.team === 'A' && ayse.view.you.team === 'B', 'takımlar A/B/A/B dağıldı');
@@ -72,20 +91,23 @@ async function main() {
     check(!!(await ayse.act('start')).error, 'kurucu olmayan oyunu başlatamıyor');
 
     await ali.act('setSettings', { turnSeconds: 45, passLimit: 2, targetRounds: 2 });
-    check(ali.view.settings.turnSeconds === 45 && ali.view.settings.passLimit === 2, 'ayarlar kaydedildi');
+    check(await ali.until((v) => v.settings.turnSeconds === 45 && v.settings.passLimit === 2),
+        'ayarlar kaydedildi');
 
     console.log('\n\x1b[1m[Oyun başlıyor]\x1b[0m');
     await ali.act('start');
-    check(ali.view.phase === 'ready', 'hazırlık ekranına geçildi');
+    check(await ali.until((v) => v.phase === 'ready'), 'hazırlık ekranına geçildi');
     check(ali.view.activeTeam === 'A' && ali.view.narrator.name === 'Ali', 'ilk el A takımında, anlatan Ali');
     check(ali.view.totalTurns === 4, 'toplam 4 el (takım başına 2)');
     check(!!(await ayse.act('begin')).error, 'eli sadece anlatan başlatabiliyor');
 
     console.log('\n\x1b[1m[Kelime gizliliği]\x1b[0m');
     await ali.act('begin');
-    check(ali.view.phase === 'playing', 'el başladı');
-    check(!!ali.view.card && !!ali.view.card.kelime, 'anlatan kelimeyi görüyor');
+    check(await ali.until((v) => v.phase === 'playing' && !!v.card), 'el başladı');
+    check(!!ali.view.card.kelime, 'anlatan kelimeyi görüyor');
     check(ali.view.card.yasakli.length === 5, 'kartta 5 yasaklı kelime var');
+    await can.until((v) => v.phase === 'playing');
+    await ayse.until((v) => v.phase === 'playing');
     check(can.view.card === null, 'TAHMİNCİ kelimeyi göremiyor');
     check(can.view.log === null, 'tahminci oynanmış kelimeleri de göremiyor');
     check(!!ayse.view.card, 'karşı takım (denetçi) kelimeyi görüyor');
@@ -96,76 +118,93 @@ async function main() {
 
     const ilk = ali.view.card.kelime;
     await ali.act('dogru');
-    check(ali.view.card.kelime !== ilk, 'doğru sonrası yeni kelime geldi');
-    check(ali.view.scores.A === 1, 'doğru = +1');
+    check(await ali.until((v) => v.card && v.card.kelime !== ilk), 'doğru sonrası yeni kelime geldi');
+    check(await ali.until((v) => v.scores.A === 1), 'doğru = +1');
     await ayse.act('tabu');
-    check(ali.view.scores.A === 0, 'karşı takımın tabusu = -1');
+    check(await ali.until((v) => v.scores.A === 0), 'karşı takımın tabusu = -1');
     await ali.act('pas');
     await ali.act('pas');
-    check(ali.view.passesUsed === 2, '2 pas kullanıldı');
+    check(await ali.until((v) => v.passesUsed === 2), '2 pas kullanıldı');
     check(!!(await ali.act('pas')).error, 'pas limiti aşılamıyor');
     check(ali.view.scores.A === 0, 'pas puan değiştirmiyor');
     await ali.act('dogru');
-    check(ali.view.scores.A === 1, 'skor tekrar +1');
+    check(await ali.until((v) => v.scores.A === 1), 'skor tekrar +1');
 
     console.log('\n\x1b[1m[El özeti ve düzeltme]\x1b[0m');
     await ali.act('bitir');
-    check(ali.view.phase === 'summary', 'el özetine geçildi');
-    check(ali.view.lastTurn.log.length === 5, 'özette 5 kelime var');
-    check(deniz.view.lastTurn.log.length === 5, 'özeti herkes görüyor');
+    check(await ali.until((v) => v.phase === 'summary'), 'el özetine geçildi');
+    check(await ali.until((v) => v.lastTurn && v.lastTurn.log.length === 5), 'özette 5 kelime var');
+    check(await deniz.until((v) => v.lastTurn && v.lastTurn.log.length === 5), 'özeti herkes görüyor');
 
     const idx = ali.view.lastTurn.log.findIndex((e) => e.sonuc === 'pas');
     await ali.act('duzelt', { index: idx });
-    check(ali.view.lastTurn.log[idx].sonuc === 'dogru' && ali.view.scores.A === 2, 'pas → doğru, skor arttı');
+    check(await ali.until((v) => v.lastTurn.log[idx].sonuc === 'dogru' && v.scores.A === 2),
+        'pas → doğru, skor arttı');
     await ali.act('duzelt', { index: idx });
-    check(ali.view.lastTurn.log[idx].sonuc === 'tabu' && ali.view.scores.A === 0, 'doğru → tabu, skor düştü');
+    check(await ali.until((v) => v.lastTurn.log[idx].sonuc === 'tabu' && v.scores.A === 0),
+        'doğru → tabu, skor düştü');
     await ali.act('duzelt', { index: idx });
-    check(ali.view.lastTurn.log[idx].sonuc === 'pas' && ali.view.scores.A === 1, 'tabu → pas, skor geri geldi');
+    check(await ali.until((v) => v.lastTurn.log[idx].sonuc === 'pas' && v.scores.A === 1),
+        'tabu → pas, skor geri geldi');
     check(!!(await ayse.act('duzelt', { index: 0 })).error, 'karşı takım düzeltme yapamıyor');
 
     console.log('\n\x1b[1m[Sıra ve anlatan dönüşümü]\x1b[0m');
     await ali.act('sonraki');
-    check(ali.view.activeTeam === 'B' && ali.view.narrator.name === 'Ayşe', '2. el B takımında, anlatan Ayşe');
-    await ayse.act('begin'); await ayse.act('dogru'); await ayse.act('bitir'); await ayse.act('sonraki');
-    check(ali.view.scores.B === 1, 'B takımı puan aldı');
-    check(ali.view.narrator.name === 'Can', '3. elde A takımının 2. üyesi anlatıyor');
-    await can.act('begin'); await can.act('dogru'); await can.act('bitir'); await can.act('sonraki');
-    check(ali.view.narrator.name === 'Deniz', '4. elde B takımının 2. üyesi anlatıyor');
+    check(await ali.until((v) => v.activeTeam === 'B' && v.narrator.name === 'Ayşe'),
+        '2. el B takımında, anlatan Ayşe');
+    await ayse.act('begin');
+    await ayse.until((v) => v.phase === 'playing');
+    await ayse.act('dogru');
+    await ayse.act('bitir');
+    await ayse.until((v) => v.phase === 'summary');
+    await ayse.act('sonraki');
+    check(await ali.until((v) => v.scores.B === 1), 'B takımı puan aldı');
+    check(await ali.until((v) => v.narrator.name === 'Can'), '3. elde A takımının 2. üyesi anlatıyor');
+    await can.act('begin');
+    await can.until((v) => v.phase === 'playing');
+    await can.act('dogru');
+    await can.act('bitir');
+    await can.until((v) => v.phase === 'summary');
+    await can.act('sonraki');
+    check(await ali.until((v) => v.narrator.name === 'Deniz'), '4. elde B takımının 2. üyesi anlatıyor');
 
     console.log('\n\x1b[1m[Bağlantı kopması]\x1b[0m');
     const eskiPid = ayse.pid;
     ayse.drop();
-    await wait(400);
-    check(ali.view.players.find((p) => p.id === eskiPid).connected === false, 'kopan oyuncu çevrimdışı işaretlendi');
+    check(await ali.until((v) => {
+        const p = v.players.find((x) => x.id === eskiPid);
+        return p && p.connected === false;
+    }), 'kopan oyuncu çevrimdışı işaretlendi');
     check(ali.view.players.length === 4, 'oyun sırasında listeden silinmedi');
     await ayse.connect();
-    await wait(400);
-    check(ayse.pid === eskiPid && ayse.view.you.team === 'B', 'aynı kimlik ve takımla geri döndü');
+    check(await ayse.until((v) => v.you && v.you.team === 'B'), 'aynı kimlik ve takımla geri döndü');
+    check(ayse.pid === eskiPid, 'kimlik korundu');
 
     console.log('\n\x1b[1m[Süre dolunca otomatik bitiş]\x1b[0m');
     await deniz.act('begin');
+    check(await deniz.until((v) => v.phase === 'playing' && !!v.endsAt), 'son el başladı');
     const kalan = deniz.view.endsAt - deniz.view.serverNow;
     check(kalan > 43000 && kalan <= 45000, `sayaç 45 sn'ye ayarlandı (${Math.round(kalan / 1000)} sn)`);
     console.log('  \x1b[2m45 sn bekleniyor…\x1b[0m');
-    await wait(46000);
-    check(deniz.view.phase === 'summary', 'süre dolunca el otomatik bitti');
+    // Sunucunun kendiliginden bitirmesini bekliyoruz; hicbir eylem gondermiyoruz.
+    check(await deniz.until((v) => v.phase === 'summary', 70000), 'süre dolunca el otomatik bitti');
     check(!deniz.view.card, 'süre dolunca kelime gizlendi');
     await deniz.act('sonraki');
 
     console.log('\n\x1b[1m[Oyun sonu]\x1b[0m');
-    check(ali.view.phase === 'gameover', 'oyun bitti');
+    check(await ali.until((v) => v.phase === 'gameover'), 'oyun bitti');
     check(ali.view.allTurns.length === 4, 'tüm eller kayıtlı');
     check(!!(await ayse.act('yeniOyun')).error, 'kurucu olmayan yeni oyun kuramıyor');
     await ali.act('yeniOyun');
-    check(ali.view.phase === 'lobby' && ali.view.scores.A === 0 && ali.view.scores.B === 0,
+    check(await ali.until((v) => v.phase === 'lobby' && v.scores.A === 0 && v.scores.B === 0),
         'yeni oyun: lobiye dönüldü, skorlar sıfırlandı');
     check(ali.view.players.length === 4, 'oyuncular korundu');
     check(!!(await ali.act('bilinmeyen_islem')).error, 'bilinmeyen işlem reddedildi');
 
     console.log('\n\x1b[1m[Statik dosyalar]\x1b[0m');
-    for (const [p, type] of [['/', 'text/html'], ['/app.js', 'javascript'], ['/style.css', 'text/css']]) {
-        const r = await fetch(BASE + p);
-        check(r.ok && (r.headers.get('content-type') || '').includes(type), `${p} sunuluyor (${r.status})`);
+    for (const [path, type] of [['/', 'text/html'], ['/app.js', 'javascript'], ['/style.css', 'text/css']]) {
+        const r = await fetch(BASE + path);
+        check(r.ok && (r.headers.get('content-type') || '').includes(type), `${path} sunuluyor (${r.status})`);
     }
     check((await fetch(BASE + '/yok.txt')).status === 404, 'olmayan dosya 404 veriyor');
 }
