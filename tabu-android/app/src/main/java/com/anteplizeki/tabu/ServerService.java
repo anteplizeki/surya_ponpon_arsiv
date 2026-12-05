@@ -63,7 +63,12 @@ public final class ServerService extends Service {
             acquireLocks();
         }
 
-        startForeground(NOTIFICATION_ID, buildNotification(server.joinUrl()));
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(server.joinUrl()));
+            Log.i(TAG, "On plan servisi calisiyor");
+        } catch (Exception e) {
+            Log.e(TAG, "startForeground basarisiz", e);
+        }
         return START_STICKY;
     }
 

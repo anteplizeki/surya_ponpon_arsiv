@@ -217,12 +217,15 @@ public final class GameEngine {
         endsAt = System.currentTimeMillis() + turnSeconds * 1000L;
         phase = "playing";
         cancelTimer();
+        System.out.println("[tabu] el basladi, sure " + turnSeconds + " sn");
         turnTimer = timer.schedule(() -> {
+            System.out.println("[tabu] zamanlayici tetiklendi");
             synchronized (GameEngine.this) {
                 if (!phase.equals("playing")) return;
                 finishTurn();
             }
             if (onChange != null) onChange.run();
+            System.out.println("[tabu] el otomatik bitti, yayin yapildi");
         }, turnSeconds * 1000L + 50, TimeUnit.MILLISECONDS);
     }
 

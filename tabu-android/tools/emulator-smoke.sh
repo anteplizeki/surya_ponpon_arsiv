@@ -8,6 +8,13 @@
 set -eo pipefail
 
 APK=${1:-tabu.apk}
+
+# Test dusse de cihazin ne yaptigini gorebilmek icin loglar her halukarda dokulur.
+dump_logs() {
+    echo "--- logcat (System.out / TabuServer / hatalar) ---"
+    adb logcat -d -s System.out:I TabuServer:V AndroidRuntime:E ActivityManager:W 2>/dev/null | tail -60 || true
+}
+trap dump_logs EXIT
 PKG=com.anteplizeki.tabu
 HOST_PORT=9099
 APP_PORT=8080
@@ -45,7 +52,6 @@ echo "--- 4 oyunculu tam oyun, APK icindeki sunucuya karsi ---"
 TABU_BASE="http://127.0.0.1:$HOST_PORT" node tabu/test/oyun.test.js
 
 echo "--- cokme kontrolu ---"
-adb logcat -d -s AndroidRuntime:E TabuServer:I | tail -30
 if adb logcat -d | grep -q "FATAL EXCEPTION"; then
     echo "HATA: uygulama cokmus."
     adb logcat -d | grep -A 30 "FATAL EXCEPTION" | head -60
