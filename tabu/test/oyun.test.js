@@ -228,12 +228,19 @@ async function main() {
     console.log('\n\x1b[1m[Oyun sonu]\x1b[0m');
     check(await ali.until((v) => v.phase === 'gameover'), 'oyun bitti');
     check(ali.view.allTurns.length === 4, 'tüm eller kayıtlı');
-    check(!!(await ayse.act('yeniOyun')).error, 'kurucu olmayan yeni oyun kuramıyor');
-    await ali.act('yeniOyun');
-    check(await ali.until((v) => v.phase === 'lobby' && v.scores.A === 0 && v.scores.B === 0),
+
+    // Kurucuyu varsaymıyoruz: uygulama süreci bu sırada ölüp yeniden
+    // başlarsa yetki bağlı bir oyuncuya geçer, bu beklenen davranış.
+    const hepsi = [ali, ayse, can, deniz];
+    const kurucu = hepsi.find((c) => c.view && c.view.you.isHost) || ali;
+    const kurucuOlmayan = hepsi.find((c) => c.view && !c.view.you.isHost);
+    check(!!kurucuOlmayan, 'kurucu olmayan bir oyuncu var');
+    check(!!(await kurucuOlmayan.act('yeniOyun')).error, 'kurucu olmayan yeni oyun kuramıyor');
+    await kurucu.act('yeniOyun');
+    check(await kurucu.until((v) => v.phase === 'lobby' && v.scores.A === 0 && v.scores.B === 0),
         'yeni oyun: lobiye dönüldü, skorlar sıfırlandı');
-    check(ali.view.players.length === 4, 'oyuncular korundu');
-    check(!!(await ali.act('bilinmeyen_islem')).error, 'bilinmeyen işlem reddedildi');
+    check(kurucu.view.players.length === 4, 'oyuncular korundu');
+    check(!!(await kurucu.act('bilinmeyen_islem')).error, 'bilinmeyen işlem reddedildi');
 
     console.log('\n\x1b[1m[Statik dosyalar]\x1b[0m');
     for (const [path, type] of [['/', 'text/html'], ['/app.js', 'javascript'], ['/style.css', 'text/css']]) {
