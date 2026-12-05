@@ -23,7 +23,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      # Runner imajinda Android SDK zaten kurulu; setup-android eylemi artik
+      # var olmayan 'tools' paketini aradigi icin kullanilmiyor.
+      - name: Android SDK hazirla
+        run: |
+          set -eux
+          SDKMGR=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Node sunucusu testleri
         run: node tabu/test/oyun.test.js
