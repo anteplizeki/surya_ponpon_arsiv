@@ -96,33 +96,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            set -eux
-            adb install -r tabu.apk
-            # Android 13+ bildirim izni (on plan servisi bildirimi icin)
-            adb shell pm grant com.anteplizeki.tabu android.permission.POST_NOTIFICATIONS || true
-            adb shell am start -n com.anteplizeki.tabu/.MainActivity
-            adb forward tcp:9099 tcp:8080
-
-            # Uygulama icindeki sunucu ayaga kalkana kadar bekle
-            for i in $(seq 1 40); do
-              if curl -fsS http://127.0.0.1:9099/ > /dev/null 2>&1; then break; fi
-              sleep 2
-            done
-
-            echo "--- cihazdaki sunucu ana sayfayi veriyor mu ---"
-            curl -fsS http://127.0.0.1:9099/ | head -3
-
-            echo "--- 4 oyunculu tam oyun, APK icindeki sunucuya karsi ---"
-            TABU_BASE=http://127.0.0.1:9099 node tabu/test/oyun.test.js
-
-            echo "--- cokme var mi ---"
-            adb logcat -d -s AndroidRuntime:E TabuServer:I | tail -30
-            if adb logcat -d | grep -q "FATAL EXCEPTION"; then
-              echo "Uygulama cokmus!"
-              adb logcat -d | grep -A 30 "FATAL EXCEPTION" | head -60
-              exit 1
-            fi
+          script: bash tabu-android/tools/emulator-smoke.sh tabu.apk
 
   # 3) Sadece hem derleme hem cihaz testi gectiyse yayinla.
   release:
