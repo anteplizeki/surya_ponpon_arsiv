@@ -231,7 +231,6 @@ async function main() {
 
     // Kurucuyu varsaymıyoruz: uygulama süreci bu sırada ölüp yeniden
     // başlarsa yetki bağlı bir oyuncuya geçer, bu beklenen davranış.
-    const hepsi = [ali, ayse, can, deniz];
     const kurucu = hepsi.find((c) => c.view && c.view.you.isHost) || ali;
     const kurucuOlmayan = hepsi.find((c) => c.view && !c.view.you.isHost);
     check(!!kurucuOlmayan, 'kurucu olmayan bir oyuncu var');
