@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tabu</string>
+    <string name="alt_baslik">Aynı WiFi\'deki arkadaşlarınla oyna. Biri oda kurar, diğerleri katılır.</string>
     <string name="starting">Sunucu başlatılıyor…</string>
+    <string name="oda_kur">Yeni oda kur · bu telefon sunucu olsun</string>
+    <string name="yakindaki_odalar">Yakındaki odalar</string>
+    <string name="araniyor">Aranıyor…</string>
+    <string name="oda_yok">Yakında oda bulunamadı. Arkadaşın önce oda kursun, sonra Yeniden ara\'ya bas.</string>
+    <string name="yeniden_ara">Yeniden ara</string>
+    <string name="elle_baslik">Bulunamıyorsa: oda kuran telefonun ekranında yazan adresi gir</string>
+    <string name="elle_ipucu">192.168.1.4</string>
+    <string name="baglan">Bağlan</string>
+    <string name="adres_hatali">Adresi 192.168.1.4 biçiminde gir.</string>
 </resources>

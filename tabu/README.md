@@ -8,7 +8,8 @@ Oynamanın iki yolu var:
 
 | | Nasıl | Kime uygun |
 |---|---|---|
-| **APK** (önerilen) | Android telefona uygulamayı kur, aç | Hiçbir şey kurmak istemeyen herkes |
+| **APK** (önerilen) | Android telefona kur, aç, "oda kur" ya da listeden odaya katıl | Tarayıcıyla uğraşmak istemeyen |
+| **Tarayıcı** | Oda kuran telefonun ekranındaki adrese gir | iPhone'lular ve kurmak istemeyenler |
 | **Node** | Termux veya bilgisayarda `node server.js` | Kodu kurcalamak isteyen |
 
 **APK:** [Releases → tabu-apk](../../releases/tag/tabu-apk) · ayrıntılar için

@@ -60,6 +60,15 @@ jobs:
             tabu-android/app/src/test/java/com/anteplizeki/tabu/core/KelimeOyunuTest.java
           java -cp /tmp/kl com.anteplizeki.tabu.core.KelimeOyunuTest .
 
+      - name: Yerel agda oda bulma (kesif)
+        run: |
+          set -eux
+          mkdir -p /tmp/ks
+          javac -d /tmp/ks \
+            tabu-android/app/src/main/java/com/anteplizeki/tabu/core/Kesif.java \
+            tabu-android/app/src/test/java/com/anteplizeki/tabu/core/KesifTest.java
+          java -cp /tmp/ks com.anteplizeki.tabu.core.KesifTest
+
       - name: Kelime oyunu surec olumunden sonra korunuyor mu
         run: node tabu-android/tools/kelime-kalicilik.test.js
 

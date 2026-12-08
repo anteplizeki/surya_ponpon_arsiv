@@ -192,6 +192,12 @@ public final class TabuServer {
     }
 
     /** Yerel ağ adresi; arkadaşların tarayıcıya yazacağı adres. */
+    /** Ağda duyurulacak oda adı: kurucunun adı, yoksa genel bir ad. */
+    public String odaAdi() {
+        String ad = engine.hostAdi();
+        return (ad == null || ad.isEmpty()) ? "Tabu odası" : ad + "'in odası";
+    }
+
     public String joinUrl() {
         String ip = localAddress();
         return "http://" + (ip != null ? ip : "localhost") + ":" + port;

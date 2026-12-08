@@ -11,14 +11,33 @@ En güncel APK her zaman burada:
 
 Kurulum: APK'yı telefona indir, dokun, "bilinmeyen kaynaklara izin ver" çıkarsa onayla.
 
+## Katılmak için tarayıcı gerekmiyor
+
+Uygulama hem **sunucu** hem **istemci** olabiliyor. Açılışta seçiyorsunuz:
+
+- **Yeni oda kur** → bu telefon sunucu olur, oyunu kendi içinde açar.
+- **Yakındaki odalar** → ağdaki odalar kendiliğinden listelenir, dokunup
+  katılırsınız. Adres yazmak, tarayıcı açmak yok.
+
+APK'yı kurmak istemeyenler (iPhone'lular dahil) eskisi gibi tarayıcıdan da
+girebilir; iki yol birlikte çalışır.
+
+Odalar basit bir UDP yayınıyla bulunuyor: istemci ağa "oda var mı?" diye
+sorar, sunucu adını ve portunu yollar. mDNS yerine bunu seçtik çünkü dış
+bağımlılık istemiyoruz ve bazı telefonlarda mDNS güvenilmez çalışıyor.
+Bazı yönlendiriciler (özellikle misafir ağları) yayın paketlerini engeller;
+bu yüzden **elle adres girme** seçeneği de duruyor — oda kuran telefonun
+ekranında yazan adresi yazmanız yeterli.
+
 ## Nasıl çalışır
 
 ```
   [Android telefon]                    [diğer telefonlar]
   ┌────────────────────┐
-  │ Tabu uygulaması    │   WiFi
-  │  ├ TabuServer      │ ◄────────────  Safari / Chrome
-  │  │  (HTTP + SSE)   │                http://192.168.1.34:8080
+  │ Tabu uygulaması    │   WiFi        [aynı uygulama, diğer telefon]
+  │  ├ TabuServer      │ ◄──────────── odayı UDP ile bulur, WebView'da açar
+  │  │  (HTTP + SSE)   │ ◄──────────── [tarayıcı] Safari / Chrome
+  │  ├ Kesif (UDP)     │                http://192.168.1.34:8080
   │  └ WebView         │ ◄── kendisi de aynı sunucuya bağlanır
   └────────────────────┘
 ```
@@ -37,9 +56,10 @@ sunucusu dinler ve ekranın üstünde adresi gösterir. Ekran kapansa bile
 | `core/AssetSource.java` | Statik dosyaların nereden okunacağı soyutlaması. |
 | `AndroidAssets.java` | APK içindeki `assets/` klasörünü `AssetSource`'a bağlar. |
 | `core/StateStore.java` | Oyun durumunun saklanacağı yer soyutlaması. |
+| `core/Kesif.java` | Odayı yerel ağa duyurur ve ağdaki odaları bulur (UDP). |
 | `ServerService.java` | Ön plan servisi: sunucu + wake/wifi lock + bildirim. |
 | `FileStateStore.java` | Oyun durumunu uygulamanın özel klasörüne yazar. |
-| `MainActivity.java` | Sunucuyu başlatır, WebView'da oyunu açar. |
+| `MainActivity.java` | Açılış seçimi (oda kur / odaya katıl) ve WebView. |
 | `tools/DesktopMain.java` | Aynı çekirdeği masaüstünde koşturur (test için). |
 | `tools/arayuz.test.js` | Dört tarayıcı açıp oyunu arayüzden baştan sona oynar. |
 | `tools/kalicilik.test.js` | Sunucuyu `SIGKILL` ile öldürüp oyunun korunduğunu sınar. |

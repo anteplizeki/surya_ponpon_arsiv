@@ -13,6 +13,7 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.util.Log;
 
+import com.anteplizeki.tabu.core.Kesif;
 import com.anteplizeki.tabu.core.TabuServer;
 
 import java.io.IOException;
@@ -34,6 +35,8 @@ public final class ServerService extends Service {
 
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
+    private WifiManager.MulticastLock multicastLock;
+    private Kesif.Yayinci duyuru;
 
     /** Çalışan sunucu, yoksa null. */
     public static TabuServer current() {
@@ -61,6 +64,7 @@ public final class ServerService extends Service {
                 return START_NOT_STICKY;
             }
             acquireLocks();
+            duyuruyuBaslat();
         }
 
         try {
@@ -92,6 +96,28 @@ public final class ServerService extends Service {
         throw last != null ? last : new IOException("Uygun port bulunamadı");
     }
 
+    /**
+     * Odayı yerel ağa duyurur: uygulamayı kuran diğer telefonlar adres
+     * yazmadan bulabilsin diye.
+     */
+    private void duyuruyuBaslat() {
+        try {
+            WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            // Yayın paketlerini alabilmek için gerekli; olmadan bazı telefonlar
+            // güç tasarrufunda gelen soruları hiç görmez.
+            multicastLock = wifi.createMulticastLock("tabu:kesif");
+            multicastLock.setReferenceCounted(false);
+            multicastLock.acquire();
+
+            final TabuServer s = server;
+            duyuru = new Kesif.Yayinci(s::odaAdi, s.getPort());
+            duyuru.basla();
+            Log.i(TAG, "Oda ağa duyuruluyor");
+        } catch (Exception e) {
+            Log.w(TAG, "Oda duyurulamadi (elle adres girilerek baglanilabilir)", e);
+        }
+    }
+
     private void acquireLocks() {
         try {
             PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -110,9 +136,11 @@ public final class ServerService extends Service {
         try {
             if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
             if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
+            if (multicastLock != null && multicastLock.isHeld()) multicastLock.release();
         } catch (Exception ignored) { }
         wakeLock = null;
         wifiLock = null;
+        multicastLock = null;
     }
 
     private Notification buildNotification(String url) {
@@ -150,6 +178,10 @@ public final class ServerService extends Service {
 
     @Override
     public void onDestroy() {
+        if (duyuru != null) {
+            duyuru.dur();
+            duyuru = null;
+        }
         if (server != null) {
             server.stop();
             server = null;

@@ -138,6 +138,12 @@ public final class GameEngine {
 
     public int deckSize() { return deckSource.size(); }
 
+    /** Odayı kuran oyuncunun adı; henüz kimse girmediyse null. */
+    public synchronized String hostAdi() {
+        Player h = playerById(hostId);
+        return h == null ? null : h.name;
+    }
+
     // ------------------------------------------------------------ yardımcı
 
     private String newId() {

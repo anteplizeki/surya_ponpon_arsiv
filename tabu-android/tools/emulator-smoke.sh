@@ -17,7 +17,9 @@ adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 
 echo "--- uygulama aciliyor ---"
-adb shell am start -n "$PKG/.MainActivity"
+# Uygulama artik acilista "oda kur / odaya katil" diye soruyor; test icin
+# dogrudan oda kurduruyoruz.
+adb shell am start -n "$PKG/.MainActivity" --ez odaKur true
 adb forward "tcp:$HOST_PORT" "tcp:$APP_PORT"
 
 echo "--- uygulama icindeki sunucu bekleniyor ---"
@@ -57,6 +59,17 @@ else
     adb logcat -d -s System.out:I TabuServer:V | tail -30
     echo "--- APK icindeki varliklar ---"
     adb shell pm path "$PKG" || true
+    exit 1
+fi
+
+# Odanin aga duyuruldugunu dogrula: APK'yi kuran diger telefon odayi
+# boylece adres yazmadan buluyor.
+echo "--- oda aga duyuruluyor mu ---"
+if adb logcat -d -s TabuServer:I | grep -q "Oda a"; then
+    echo "evet: duyuru acildi"
+else
+    echo "HATA: oda duyurulamadi."
+    adb logcat -d -s TabuServer:V System.out:I | tail -30
     exit 1
 fi
 
