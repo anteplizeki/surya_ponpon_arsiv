@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+tools/node_modules/
+tools/ekranlar/
+tools/package-lock.json

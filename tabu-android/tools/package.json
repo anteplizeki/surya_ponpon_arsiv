@@ -1,0 +1,9 @@
+{
+  "name": "tabu-arayuz-testi",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Tabu arayuzunu gercek tarayiciyla bastan sona oynayan test",
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}
