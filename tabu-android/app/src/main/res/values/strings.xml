@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Tabu</string>
+    <string name="app_name">Oyun Odası</string>
     <string name="alt_baslik">Aynı WiFi\'deki arkadaşlarınla oyna. Biri oda kurar, diğerleri katılır.</string>
     <string name="starting">Sunucu başlatılıyor…</string>
     <string name="oda_kur">Yeni oda kur · bu telefon sunucu olsun</string>

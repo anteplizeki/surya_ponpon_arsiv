@@ -18,7 +18,7 @@ yazıldı"** bölümü önemli: oradaki kararların çoğu gerçek oyun sırası
 | Kod | `github.com/anteplizeki/surya_ponpon_arsiv`, **dal: `claude/tabu-game-design-1gqkly`** |
 | Durum | main'den 20 commit ileride, uzak dal güncel, CI yeşil |
 | APK | [Releases → tabu-apk](https://github.com/anteplizeki/surya_ponpon_arsiv/releases/tag/tabu-apk) · ~900 KB |
-| Paket kimliği | `com.anteplizeki.tabu` · uygulama adı ekranda "Tabu" |
+| Paket kimliği | `com.anteplizeki.tabu` (değişmiyor) · uygulama adı ekranda **"Oyun Odası"** |
 
 > Not: kod şu an başka bir projeye (bir React arşiv uygulaması) ait deponun
 > içinde bir dalda duruyor. Oyunla ilgili her şey yalnızca şu üç klasörde:
@@ -268,12 +268,6 @@ ikinci cihaz simüle edilemedi; protokol masaüstünde gerçek ağ yayınıyla
 çalışıyor ama ev yönlendiricilerinde davranış değişebilir. Liste boş çıkarsa
 elle adres yolu var.
 
-**Uygulama adı hâlâ "Tabu"** ama içinde iki oyun var. Karar verilmedi.
-Seçenekler: (a) yalnızca görünen adı değiştir — güncellemeler eski APK'nın
-üstüne kurulur, kimse bir şey silmez; (b) paket kimliğini de değiştir — en
-temizi ama yeni APK ayrı uygulama olarak kurulur, herkesin eskisini silmesi
-gerekir; (c) olduğu gibi bırak.
-
 **Harf puanları doğrulanamadı.** `kelime/harfler.json` içindeki Türkçe
 dağılım (100 taş) standart kabul edilen değerlerle yazıldı ama otoriter bir
 kaynakla karşılaştırılmadı. Tek dosya; itiraz olursa düzenlenip yeniden
@@ -299,7 +293,6 @@ Kurucu sözlük kontrolünü kapatabiliyor.
   çıkar: *Kim Casus?* (en az iş, 4 kişiyle en çok tutan), *Yalancı*
   (Fibbage türü), *Kod Adları*, *İsim-Şehir*
 - Oda katmanını `GameEngine`'den ayırmak (üçüncü oyundan önce)
-- Uygulama adı kararı
 - Fiziksel cihazlarda oda bulma denemesi
 
 ---

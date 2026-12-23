@@ -512,7 +512,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
     const addrs = localAddresses();
-    console.log('\n  🎤  TABU sunucusu çalışıyor\n');
+    console.log('\n  🎮  Oyun Odası sunucusu çalışıyor\n');
     console.log(`  Bu cihazda : http://localhost:${PORT}`);
     for (const a of addrs) console.log(`  Arkadaşlar : http://${a}:${PORT}`);
     if (addrs.length === 0) console.log('  (Ağ adresi bulunamadı - WiFi açık mı?)');

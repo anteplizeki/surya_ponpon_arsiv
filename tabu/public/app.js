@@ -106,7 +106,7 @@
     function joinScreen() {
         return `
             <div class="grow col" style="justify-content:center">
-                <h1 class="center">🎤 TABU</h1>
+                <h1 class="center">🎮 Oyun Odası</h1>
                 <p class="muted center">Aynı WiFi'deki arkadaşlarınla oyna.</p>
                 <div class="card col">
                     <label class="field">Adın
@@ -153,7 +153,7 @@
             ? bagliSayi >= 2
             : view.players.some((p) => p.team === 'A') && view.players.some((p) => p.team === 'B');
         return `
-            <h1>🎤 TABU</h1>
+            <h1>🎮 Oyun Odası</h1>
             <div class="card col">
                 <h2>Odaya davet</h2>
                 <p class="muted">Arkadaşların aynı WiFi'ye bağlanıp tarayıcıdan bu adresi açsın:</p>

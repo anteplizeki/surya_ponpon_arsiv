@@ -1,4 +1,4 @@
-# 🎤 Tabu — yerel WiFi oyunu
+# 🎮 Oyun Odası — yerel WiFi parti oyunları
 
 4 (veya daha fazla) kişiyle, aynı WiFi'ye bağlı telefonlardan oynanan Tabu.
 Bir cihaz **sunucu** olur, diğerleri (iPhone dahil) tarayıcıdan girer.

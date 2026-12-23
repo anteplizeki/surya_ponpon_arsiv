@@ -147,7 +147,7 @@ public final class ServerService extends Service {
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, "Tabu sunucusu", NotificationManager.IMPORTANCE_LOW);
+                    CHANNEL_ID, "Oyun Odası", NotificationManager.IMPORTANCE_LOW);
             channel.setDescription("Oyun sunucusu çalışırken görünür");
             manager.createNotificationChannel(channel);
         }
@@ -164,7 +164,7 @@ public final class ServerService extends Service {
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
 
-        return b.setContentTitle("Tabu sunucusu çalışıyor")
+        return b.setContentTitle("Oyun Odası açık")
                 .setContentText("Arkadaşların: " + url)
                 .setStyle(new Notification.BigTextStyle()
                         .bigText("Arkadaşların aynı WiFi'den şu adrese girsin:\n" + url))

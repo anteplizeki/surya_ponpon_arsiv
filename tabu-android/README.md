@@ -1,4 +1,4 @@
-# 🎤 Tabu — Android uygulaması
+# 🎮 Oyun Odası — Android uygulaması
 
 Aynı WiFi'ye bağlı telefonlarla oynanan Tabu. Bir telefon uygulamayı açar ve
 **sunucu olur**; diğerleri (iPhone dahil) hiçbir şey kurmadan tarayıcıdan girer.

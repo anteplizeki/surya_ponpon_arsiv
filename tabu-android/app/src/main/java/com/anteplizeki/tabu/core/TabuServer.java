@@ -195,7 +195,7 @@ public final class TabuServer {
     /** Ağda duyurulacak oda adı: kurucunun adı, yoksa genel bir ad. */
     public String odaAdi() {
         String ad = engine.hostAdi();
-        return (ad == null || ad.isEmpty()) ? "Tabu odası" : ad + "'in odası";
+        return (ad == null || ad.isEmpty()) ? "Oyun Odası" : ad + "'in odası";
     }
 
     public String joinUrl() {

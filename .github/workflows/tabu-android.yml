@@ -1,4 +1,4 @@
-name: Tabu APK
+name: Oyun Odası APK
 
 on:
   push:
@@ -164,6 +164,6 @@ jobs:
           set -eux
           gh release view tabu-apk >/dev/null 2>&1 || \
             gh release create tabu-apk \
-              --title "Tabu APK" \
-              --notes "Ayni WiFi uzerinden oynanan Tabu. APK'yi telefona indirip kurun; sunucu olacak telefonda uygulamayi acin, digerleri ekranda yazan adrese tarayicidan girsin."
+              --title "Oyun Odası APK" \
+              --notes "Ayni WiFi uzerinden oynanan parti oyunlari (Tabu + Kelime Oyunu). APK'yi telefona indirip kurun; sunucu olacak telefonda uygulamayi acin, digerleri ekranda yazan adrese tarayicidan girsin."
           gh release upload tabu-apk tabu.apk --clobber

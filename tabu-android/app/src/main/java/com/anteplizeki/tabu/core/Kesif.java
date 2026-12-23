@@ -90,8 +90,8 @@ public final class Kesif {
                                 gelen.getLength(), StandardCharsets.UTF_8).trim();
                         if (!metin.startsWith(SORU)) continue;
 
-                        String ad = adSaglayici == null ? "Tabu odası" : adSaglayici.get();
-                        if (ad == null || ad.isEmpty()) ad = "Tabu odası";
+                        String ad = adSaglayici == null ? "Oyun Odası" : adSaglayici.get();
+                        if (ad == null || ad.isEmpty()) ad = "Oyun Odası";
                         ad = ad.replace('|', ' ');
                         byte[] cevap = (CEVAP + "|" + ad + "|" + httpPort).getBytes(StandardCharsets.UTF_8);
                         soket.send(new DatagramPacket(cevap, cevap.length,
